@@ -2086,6 +2086,19 @@ tr.hoverable:hover>td{background:rgba(61,123,255,.06);}
   background:rgba(110,168,254,.1); font-weight:600; }
 .cx-etapa.is-feita { color:var(--cx-ok); border-color:rgba(78,201,160,.3); }
 
+
+/* ── barras horizontais de concentração ── */
+.cx-barra { margin-bottom:11px; }
+.cx-barra:last-of-type { margin-bottom:0; }
+.cx-barra-top { display:flex; justify-content:space-between; gap:10px;
+  font-size:12.5px; margin-bottom:5px; align-items:baseline; }
+.cx-barra-v { color:var(--cx-mut); font-variant-numeric:tabular-nums;
+  white-space:nowrap; font-size:11.5px; }
+.cx-barra-t { height:7px; border-radius:4px; background:#191d28; overflow:hidden; }
+.cx-barra-f { height:100%; border-radius:4px; background:#46608f; }
+.cx-barra-f.is-acao { background:var(--cx-acc); }
+.cx-nd { color:var(--cx-mut); font-style:normal; }
+
 @media (max-width:640px) {
   .cx-kpi-n { font-size:21px; }
   .cx-filtros { flex-direction:column; align-items:stretch; }
@@ -31413,6 +31426,146 @@ function cartao(x){
       : '')+
   '</article>';
 }
+/* ═══════════════════════════════════════════════════════════════════════
+   VISÃO EXECUTIVA — ambiente de acompanhamento estratégico.
+   Somente apresentação, sobre a mesma coleção que ler() já carregou e que
+   o perfil já estava autorizado a ver. Sem cards individuais, sem
+   justificativas completas e sem formulário de aprovação: a decisão
+   acontece na Central de Decisões, alcançada pelo botão desta tela.
+   ═══════════════════════════════════════════════════════════════════════ */
+function barra(nome, n, maior, total, destaque){
+  var pc = maior>0 ? Math.max(2, Math.round(n/maior*100)) : 0;
+  var share = total>0 ? Math.round(n/total*100) : 0;
+  return '<div class="cx-barra"><div class="cx-barra-top"><span>'+esc(nome)+'</span>'+
+    '<span class="cx-barra-v">'+n+' · '+share+'%'+(destaque?' · '+destaque:'')+'</span></div>'+
+    '<div class="cx-barra-t"><div class="cx-barra-f'+(destaque?' is-acao':'')+'" style="width:'+pc+'%"></div></div></div>';
+}
+
+/* Impacto só entra na soma quando o próprio sistema o declarou conclusivo
+   E o valor de origem não está na faixa que exige conferência. Valor
+   provisório nunca é somado como impacto definitivo; é contado à parte. */
+function somaImpactos(lista){
+  var soma = 0, conclusivos = 0, aConferir = 0, semCalculo = 0;
+  lista.forEach(function(x){
+    var d = x.dados||{};
+    var provisorio = conferir(d.salario) || conferir(d.salarioNovo) || conferir(d.rh_rescisao);
+    var c = impacto(x);
+    if (!c) { semCalculo++; return; }
+    if (provisorio || conferir(c.exercicio)) { aConferir++; return; }
+    soma += Number(c.exercicio)||0; conclusivos++;
+  });
+  return { soma:soma, conclusivos:conclusivos, aConferir:aConferir, semCalculo:semCalculo };
+}
+function linhaFin(rot, r){
+  var valor = r.conclusivos
+    ? '<span class="cx-nb">'+dinheiro(r.soma)+'</span>'
+    : '<span class="cx-nd">N/D</span>';
+  var nota = [];
+  if (r.conclusivos) nota.push(r.conclusivos+' com cálculo conclusivo');
+  if (r.aConferir)   nota.push(r.aConferir+' a conferir, fora da soma');
+  if (r.semCalculo)  nota.push(r.semCalculo+' sem cálculo disponível');
+  return '<div><div class="cx-d-l">'+esc(rot)+'</div><div class="cx-d-v">'+valor+'</div>'+
+    (nota.length?'<div class="cx-ajuda" style="margin-top:3px">'+esc(nota.join(' · '))+'</div>':'')+'</div>';
+}
+
+function blocoExec(){
+  if(!autorizado())return '';
+  var out='<section id="gg-pa-exec" class="cx" style="margin:0 0 22px">'+
+    '<div class="cx-head"><div>'+
+      '<h3 class="cx-title">Acompanhamento das solicitações</h3>'+
+      '<div class="cx-sub">Universo: solicitações do exercício 2027 autorizadas para este perfil pela consulta do banco. '+
+      'Tela de acompanhamento — a análise individual e a decisão acontecem na Central de Decisões.</div>'+
+    '</div><div class="cx-acoes" style="padding-top:0">'+
+      '<button type="button" class="cx-btn is-pri" data-paba="decisoes">Acessar Central de Decisões</button>'+
+      '<button type="button" class="cx-btn" data-gg-pa-refresh="1">Atualizar</button>'+
+    '</div></div>';
+
+  if(estado==='aguardando'||estado==='carregando')
+    return out+'<div class="cx-msg">Consultando solicitações…</div></section>';
+  if(estado==='erro')
+    return out+'<div class="cx-msg is-bad">Conexão temporariamente indisponível. A consulta será repetida automaticamente. Nenhuma solicitação foi apagada.</div></section>';
+  if(estado==='desatualizado')
+    out+='<div class="cx-msg is-warn" style="margin-bottom:16px">Conexão instável: exibindo a última consulta confirmada. Nova tentativa em andamento.</div>';
+
+  var fila=pendentes();
+  var apr=registros.filter(function(x){return x.status==='sol_aprovada';});
+  var rep=registros.filter(function(x){return x.status==='sol_reprovada';});
+  var dev=registros.filter(function(x){return x.status==='sol_ajuste';});
+
+  /* ── 1. indicadores consolidados ── */
+  out+='<div class="cx-kpis">'+
+    '<div class="cx-kpi is-acao"><div class="cx-kpi-n">'+fila.length+'</div><div class="cx-kpi-l">Aguardando decisão</div></div>'+
+    '<div class="cx-kpi is-ok"><div class="cx-kpi-n">'+apr.length+'</div><div class="cx-kpi-l">Aprovadas</div></div>'+
+    '<div class="cx-kpi is-bad"><div class="cx-kpi-n">'+rep.length+'</div><div class="cx-kpi-l">Reprovadas</div></div>'+
+    '<div class="cx-kpi is-warn"><div class="cx-kpi-n">'+dev.length+'</div><div class="cx-kpi-l">Devolvidas para ajuste</div></div>'+
+    '<div class="cx-kpi is-info"><div class="cx-kpi-n">'+aguardandoRH.length+'</div><div class="cx-kpi-l">Aguardando tratamento do RH</div></div>'+
+  '</div>';
+
+  /* ── 2. acompanhamento por gerência ── */
+  var todos=aguardandoRH.concat(registros,demaisStatus), g={}, maior=0;
+  todos.forEach(function(x){
+    var k=ger(x); if(!g[k])g[k]={n:0,pend:0,rh:0,sit:{}};
+    g[k].n++; g[k].sit[x.status]=(g[k].sit[x.status]||0)+1;
+    if(x.status==='sol_enviada')g[k].pend++;
+    if(x.status==='sol_aguardando_rh')g[k].rh++;
+    if(g[k].n>maior)maior=g[k].n;
+  });
+  var chaves=Object.keys(g).sort(function(a,b){return g[b].n-g[a].n||a.localeCompare(b,'pt-BR');});
+  if(chaves.length){
+    out+='<div class="cx-bloco"><div class="cx-bloco-t">Solicitações por gerência</div>';
+    chaves.forEach(function(k){
+      out+=barra(k, g[k].n, maior, todos.length, g[k].pend?g[k].pend+' aguardando decisão':'');
+    });
+    /* distribuição por situação, sem repetir os cards */
+    out+='<div class="cx-ger-cont" style="padding:12px 0 0">';
+    var geral={};
+    todos.forEach(function(x){geral[x.status]=(geral[x.status]||0)+1;});
+    Object.keys(geral).sort(function(a,b){return geral[b]-geral[a];}).forEach(function(s){
+      out+=selo(classeStatus(s), rotuloStatus(s)+': '+geral[s]);
+    });
+    out+='</div>'+
+      '<div class="cx-ajuda">Barras proporcionais à gerência com mais registros. '+
+      'O percentual é a participação no total de '+todos.length+' solicitação(ões) do fluxo.</div></div>';
+  }
+
+  /* ── 3. acompanhamento financeiro ── */
+  var rApr=somaImpactos(apr), rFila=somaImpactos(fila);
+  out+='<div class="cx-bloco"><div class="cx-bloco-t">Impacto financeiro das solicitações</div>'+
+    '<div class="cx-dados" style="border-top:0;padding-top:0">'+
+      linhaFin('Aprovadas — impacto no exercício', rApr)+
+      linhaFin('Em análise — impacto no exercício', rFila)+
+    '</div>'+
+    '<div class="cx-ajuda">Somente impactos já calculados e declarados conclusivos pelo sistema. '+
+    'Valores provisórios, como R$ 0,01, ficam fora da soma e são contados à parte — não são impacto definitivo. '+
+    'Informação indisponível aparece como N/D, nunca como zero. '+
+    'Os indicadores orçamentários da visão executiva seguem abaixo, inalterados.</div></div>';
+
+  /* ── 4. central de atenção, compacta ── */
+  out+='<div class="cx-bloco"><div class="cx-bloco-t">Precisa da tua decisão</div>';
+  if(!fila.length) out+='<div class="cx-vazio">Nenhuma solicitação aguardando decisão.</div>';
+  else {
+    var porGer={}, maiorP=0;
+    fila.forEach(function(x){var k=ger(x);porGer[k]=(porGer[k]||0)+1;if(porGer[k]>maiorP)maiorP=porGer[k];});
+    var antiga=fila.slice().sort(function(a,b){
+      return String(a.criada_em||'').localeCompare(String(b.criada_em||''));})[0];
+    out+='<div class="cx-dados" style="border-top:0;padding-top:0">'+
+      par('Aguardando decisão', String(fila.length))+
+      par('Gerências envolvidas', String(Object.keys(porGer).length))+
+      (antiga?par('Pedido mais antigo', esc(dataHora(antiga))):'')+
+    '</div>'+
+    '<div class="cx-ger-cont" style="padding:12px 0 0">'+
+      Object.keys(porGer).sort(function(a,b){return porGer[b]-porGer[a];}).map(function(k){
+        return selo('s-acao', esc(k)+': '+porGer[k]); }).join('')+
+    '</div>'+
+    '<div class="cx-acoes"><button type="button" class="cx-btn is-pri" data-paba="decisoes">Acessar Central de Decisões</button></div>';
+  }
+  out+='</div>';
+
+  return out+'<div class="cx-nota">'+todos.length+' solicitação(ões) no acompanhamento, cada uma contada uma única vez. '+
+    'Os indicadores de situação são mutuamente exclusivos; "aguardando tratamento do RH" é uma etapa anterior à decisão '+
+    'e não está somada às demais.</div></section>';
+}
+function atualizarExec(){var el=document.getElementById('gg-pa-exec');if(el)el.outerHTML=blocoExec();}
 function bloco(){
   if(!autorizado())return '';
   var fila=pendentes(), hist=registros.filter(function(x){return x.status!=='sol_enviada';});
@@ -31434,12 +31587,13 @@ function bloco(){
   if(estado==='desatualizado')
     out+='<div class="cx-msg is-warn" style="margin-bottom:16px">Conexão instável: exibindo a última consulta confirmada. Os dados podem estar desatualizados; nova tentativa em andamento.</div>';
 
+  /* Somente a quantidade de pendencias permanece aqui: tem finalidade
+     operacional nesta aba. Os indicadores estrategicos (aprovadas,
+     reprovadas, devolvidas, ja movimentadas) foram concentrados na
+     Visao Executiva, e continuam sendo calculados logo acima para o
+     historico desta tela. */
   out+='<div class="cx-kpis">'+
-    '<div class="cx-kpi is-acao"><div class="cx-kpi-n">'+fila.length+'</div><div class="cx-kpi-l">Aguardando decisão</div></div>'+
-    '<div class="cx-kpi is-ok"><div class="cx-kpi-n">'+apr+'</div><div class="cx-kpi-l">Aprovadas</div></div>'+
-    '<div class="cx-kpi is-bad"><div class="cx-kpi-n">'+rep+'</div><div class="cx-kpi-l">Reprovadas</div></div>'+
-    '<div class="cx-kpi is-warn"><div class="cx-kpi-n">'+dev+'</div><div class="cx-kpi-l">Devolvidas para ajustes</div></div>'+
-    '<div class="cx-kpi is-tot"><div class="cx-kpi-n">'+hist.length+'</div><div class="cx-kpi-l">Já movimentadas — total das três</div></div>'+
+    '<div class="cx-kpi is-acao"><div class="cx-kpi-n">'+fila.length+'</div><div class="cx-kpi-l">Aguardando a tua decisão</div></div>'+
   '</div>';
 
   var visiveis = aplicarFiltros(fila);
@@ -31530,7 +31684,33 @@ function atualizarResumoRH(){
  var alvo=document.getElementById('gg-pa-rh-resumo');
  if(alvo)alvo.outerHTML=blocoRH();
 }
-function atualizarBloco(){var el=document.getElementById('gg-pa-fila-real');if(el)el.outerHTML=bloco();atualizarAvisos();atualizarResumoRH();atualizarAcompanhamento();}
+function atualizarBloco(){var el=document.getElementById('gg-pa-fila-real');if(el)el.outerHTML=bloco();atualizarAvisos();atualizarResumoRH();atualizarAcompanhamento();atualizarExec();setTimeout(ocultarVaziosLegados,0);}
+/* ── VAZIOS LEGADOS CONTRADITORIOS ──
+   Alguns blocos antigos destas telas anunciam ausencia de solicitacoes a
+   partir de uma fonte em memoria, enquanto o Supabase devolve pedidos
+   reais na mesma tela. O recurso abaixo ja existia dentro de
+   atualizarAvisos(); aqui ele vira funcao nomeada, com o mesmo criterio
+   de texto exato, para alcancar tambem a Visao Executiva. Nada e
+   removido do documento: apenas a afirmacao contraditoria deixa de ser
+   exibida enquanto houver pedido real na consulta. */
+var VAZIOS_LEGADOS = [
+  'Nenhuma decisão pendente',
+  'As nove gerências estão sem solicitações registradas.',
+  'Nenhuma solicitação registrada no clube'
+];
+function ocultarVaziosLegados(){
+  if(!autorizado() || estado!=='pronto') return;
+  if(!(pendentes().length || registros.length || aguardandoRH.length)) return;
+  var raiz = document.getElementById('main'); if(!raiz) return;
+  raiz.querySelectorAll('*').forEach(function(n){
+    if(n.children.length) return;
+    if(VAZIOS_LEGADOS.indexOf((n.textContent||'').trim()) < 0) return;
+    var alvo = n.closest('.vazio') || n.closest('.card') || n.closest('.empty') || n.parentElement;
+    if(!alvo || alvo===raiz) return;
+    if(alvo.closest('#gg-pa-exec') || alvo.closest('#gg-pa-fila-real') || alvo.closest('#rh-fila-v9')) return;
+    alvo.style.display = 'none';
+  });
+}
 function atualizarAvisos(){
  /* Mesma funcao, mesma fonte de dados (pendentes()), mesmos ids e mesma
     insercao no DOM. Mudou apenas a apresentacao: os codigos internos de
@@ -31539,36 +31719,38 @@ function atualizarAvisos(){
  if(!autorizado()||estado!=='pronto')return;
  var fila=pendentes(), raiz=document.getElementById('gg-pa-fila-real');if(!raiz)return;
  var alvo=raiz.parentElement;if(!alvo)return;
+ /* O painel por gerencia foi concentrado na Visao Executiva, em barras de
+    concentracao. Aqui ele seria a mesma leitura estrategica repetida na
+    aba operacional. O elemento remanescente de execucoes anteriores e
+    retirado do DOM para nao conviver com a nova leitura. */
  var ant=alvo.querySelector('#gg-pa-resumo-gerencias');if(ant)ant.remove();
- var cont={};fila.forEach(function(x){var k=ger(x);(cont[k]||(cont[k]=[])).push(x);});
- var painel=document.createElement('section');painel.id='gg-pa-resumo-gerencias';painel.className='cx';painel.style.cssText='margin:12px 0 24px';
- var grupos=Object.keys(cont).sort(function(a,b){return a.localeCompare(b,'pt-BR');});
- var texto='<details class="cx-hist"'+(grupos.length?'':' open')+'><summary>Solicitações por gerência — fila oficial'+(grupos.length?' ('+grupos.length+' gerência(s))':'')+'</summary><div class="cx-hist-body">';
- if(!grupos.length)texto+='<div class="cx-vazio">Nenhuma gerência com solicitação pendente no sistema.</div>';
- grupos.forEach(function(g){texto+='<div class="cx-hist-item"><div><strong>'+esc(g)+'</strong>'+
-  '<div class="cx-mat">'+cont[g].map(function(x){return esc(nome(x))+' — '+esc(rotuloTipo((x.dados||{}).tipo));}).join(' · ')+'</div></div>'+
-  selo('s-acao',cont[g].length+' pendente(s)')+'</div>';});
- painel.innerHTML=texto+'</div></details>';
- alvo.insertBefore(painel,raiz.nextSibling);
  var h=alvo.querySelector('#gg-pa-aviso-decisao');if(h)h.remove();
  var aviso=document.createElement('div');aviso.id='gg-pa-aviso-decisao';aviso.setAttribute('role','status');aviso.className='cx';aviso.style.cssText='margin:8px 0';
  aviso.innerHTML='<div class="cx-msg'+(fila.length?' is-warn':'')+'">'+(fila.length?'<strong>'+fila.length+' solicitação(ões) aguardando tua decisão.</strong> Os pedidos estão listados abaixo.':'<strong>Nenhuma solicitação aguardando tua decisão.</strong>')+'</div>';
  alvo.insertBefore(aviso,raiz);
  // Legacy summary uses a separate in-memory data source; hide its incorrect empty-state when Supabase has pending requests.
- if(fila.length){var todos=alvo.querySelectorAll('*');todos.forEach(function(n){if(n.children.length===0&&/^(Nenhuma decisão pendente|As nove gerências estão sem solicitações registradas\.)$/.test((n.textContent||'').trim())){var card=n.closest('.card')||n.closest('.empty')||n.parentElement;if(card&&card!==alvo&&card!==raiz)card.style.display='none';}});}
+ ocultarVaziosLegados();
 }
 
 function envolver(obj,key){if(!obj||typeof obj[key]!=='function')return;var fn=obj[key];obj[key]=function(){var html=fn.apply(this,arguments);if(autorizado()){ler(false);setTimeout(atualizarAvisos,0);return bloco()+html;}return html;};}
-envolver(window.GERAL_EXEC,'visaoExec');envolver(window.DECISOES,'render');
+envolver(window.DECISOES,'render');
 /* Resumo de pendencias RH visivel somente na Gerencia Geral, sem conceder acesso a outras pastas. */
 if(window.GERAL_EXEC&&typeof window.GERAL_EXEC.porGerencia==='function'){
  var porGerenciaOriginal=window.GERAL_EXEC.porGerencia;
  window.GERAL_EXEC.porGerencia=function(){if(!autorizado())return porGerenciaOriginal.apply(this,arguments);ler(false);return painelTodasGerencias();};
 }
-/* A visao executiva ja contem a fila de decisao; incluir o resumo RH sem misturar os status. */
+/* A Visao Executiva passa a ser ambiente de acompanhamento: recebe o
+   bloco estrategico, nao a fila de decisao. Os cards individuais, as
+   justificativas completas e o formulario de decisao ficam na Central
+   de Decisoes, alcancada pelo botao desta tela. */
 if(window.GERAL_EXEC&&typeof window.GERAL_EXEC.visaoExec==='function'){
  var visaoOriginal=window.GERAL_EXEC.visaoExec;
- window.GERAL_EXEC.visaoExec=function(){var html=visaoOriginal.apply(this,arguments);return autorizado()?blocoRH()+html:html;};
+ window.GERAL_EXEC.visaoExec=function(){
+  var html=visaoOriginal.apply(this,arguments);
+  if(!autorizado())return html;
+  ler(false); setTimeout(atualizarExec,0); setTimeout(ocultarVaziosLegados,0);
+  return blocoExec()+html;
+ };
 }
 function fechar(){var el=document.getElementById('gg-pa-modal');if(el)el.remove();}
 function modal(id){
@@ -32328,12 +32510,14 @@ R.abrir=abrir;R.buscar=buscar;setTimeout(buscar,1400);
 
 <script id="sogipa-rh-fila-central-v9">
 (function(){'use strict';
-var Q={role:'',items:[],state:'loading',error:'',loading:false,checking:false,last:0,lastAuth:0};
+var Q={role:'',items:[],todos:[],state:'loading',error:'',loading:false,checking:false,last:0,lastAuth:0};
 function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function authorized(){return Q.role==='rh'||Q.role==='admin';}
 function paint(){var el=document.getElementById('rh-fila-v9');if(el)el.outerHTML=window.__SOGIPA_RH_FILA_V9();}
 function update(){if(!authorized()||Q.loading||!window.SB||typeof window.SB.rpc!=='function')return;Q.loading=true;Q.last=Date.now();
  window.SB.rpc('pa_2027_listar').then(function(r){if(r.error)throw r.error;if(!Array.isArray(r.data))throw Error('Resposta inesperada do Supabase');
+ Q.todos=r.data.slice();/* mesma resposta, sem consulta nova: os indicadores
+   gerenciais do RH usam o que esta peca ja recebia e descartava. */
  Q.items=r.data.filter(function(x){return x&&x.status==='sol_aguardando_rh'&&x.dados&&x.dados.tipo==='desligamento';});Q.state='ok';Q.error='';
  if(window.DESLIGAMENTO){window.DESLIGAMENTO.fila=Q.items.slice();window.DESLIGAMENTO.estadoFila='pronto';}
  paint();}).catch(function(err){Q.state='error';Q.error=String(err&&err.message||err);paint();}).finally(function(){Q.loading=false;});}
@@ -32342,21 +32526,242 @@ function check(){if(Q.checking||!window.SB||typeof window.SB.rpc!=='function'||D
  var p=Array.isArray(r.data)?r.data[0]:r.data;Q.role=String(p&&p.papel||'').toLowerCase();
  if(!authorized())throw Error('Acesso do RH ou administrador não confirmado para esta sessão');
  window.__rhPapelPAConfirmado=Q.role;update();}).catch(function(err){Q.state='error';Q.error=String(err&&err.message||err);paint();}).finally(function(){Q.checking=false;});}
+/* ═══════════════════════════════════════════════════════════════════════
+   RH — renderizador efetivamente utilizado pelo perfil.
+   Somente apresentação. Q, update(), check(), paint(), o intervalo, o
+   listener de foco, a escrita em DESLIGAMENTO.fila, o id rh-fila-v9,
+   data-rh-v9-refresh e data-rh-abrir permanecem como estavam.
+   Dois modos, decididos pela aba corrente:
+     visao        → acompanhamento gerencial, sem cards individuais
+     solicitacoes → central operacional, com cards e filtros visuais
+   Nenhuma consulta nova: os indicadores usam a mesma resposta de
+   pa_2027_listar que esta peça já recebia e descartava.
+   ═══════════════════════════════════════════════════════════════════════ */
+var F9={ger:'',situacao:'',rescisao:'',busca:'',ordem:'antiga'};
+function D9(){return window.DESLIGAMENTO||null;}
+function selo9(c,t){var D=D9();return D&&D.cxSelo?D.cxSelo(c,t):'<span class="cx-selo '+c+'">'+esc(t)+'</span>';}
+function par9(l,v){var D=D9();return D&&D.cxPar?D.cxPar(l,v):'<div><div class="cx-d-l">'+esc(l)+'</div><div class="cx-d-v">'+v+'</div></div>';}
+function moeda9(v){var D=D9();if(D&&D.cxMoeda)return D.cxMoeda(v);var n=Number(v);return isFinite(n)?n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Não informado';}
+function data9(t){var D=D9();if(D&&D.cxData)return D.cxData(t);return t?String(t):'Não informada';}
+function temResc9(d){var D=D9();if(D&&D.cxTemResc)return D.cxTemResc(d);
+ return !!d&&d.rh_rescisao!==undefined&&d.rh_rescisao!==null&&d.rh_rescisao!==''&&isFinite(Number(d.rh_rescisao));}
+function trilha9(s){var D=D9();return D&&D.cxTrilha?D.cxTrilha(s):'';}
+function pessoa9(x){var d=x.dados||{},D=D9(),p={};
+ try{if(D&&D.identificarColaborador)p=D.identificarColaborador(x)||{};}catch(_){}
+ return {nome:p.nome||d.colaboradorNome||d.nome||'Solicitação '+x.id,
+         matricula:p.matricula||d.matricula||'Matrícula não informada'};}
+function ger9(x){var D=D9();try{if(D&&D.nomeGerencia)return D.nomeGerencia(x)||('Gerência '+x.gerencia_id);}catch(_){}
+ return 'Gerência '+x.gerencia_id;}
+function cc9(x){var D=D9();try{if(D&&D.nomeCC)return D.nomeCC(x)||'Não informado';}catch(_){}
+ return (x.dados||{}).ccId||'Não informado';}
+function tipo9(t){var SO=window.SOLICITACOES;
+ if(SO&&Array.isArray(SO.TIPOS)){for(var i=0;i<SO.TIPOS.length;i++)if(SO.TIPOS[i].id===t)return SO.TIPOS[i].nome;}
+ return 'Solicitação de pessoal';}
+var ROT9={sol_aguardando_rh:'Aguardando o RH',sol_enviada:'Com o Gerente Geral',
+ sol_aprovada:'Aprovada',sol_reprovada:'Reprovada',sol_ajuste:'Devolvida ao gestor',
+ sol_retorno_gestor:'Em revisão do gestor'};
+var CLS9={sol_aguardando_rh:'s-acao',sol_enviada:'s-info',sol_aprovada:'s-ok',
+ sol_reprovada:'s-bad',sol_ajuste:'s-warn',sol_retorno_gestor:'s-warn'};
+function rot9(s){return ROT9[s]||'Em andamento';}
+function cls9(s){return CLS9[s]||'s-info';}
+function aba9(){try{return String(window.APP.state.pAba||'');}catch(e){return '';}}
+function cab9(tit,sub,extra){
+ return '<section id="rh-fila-v9" class="cx" style="margin:0 0 18px">'+
+  '<div class="cx-head"><div><h3 class="cx-title">'+tit+'</h3>'+
+  '<div class="cx-sub">'+sub+'</div></div>'+
+  '<div class="cx-acoes" style="padding-top:0">'+(extra||'')+
+  '<button type="button" class="cx-btn" data-rh-v9-refresh="1">Atualizar solicitações</button>'+
+  '</div></div>';}
+function estado9(tit,sub){
+ if(Q.state==='loading')return cab9(tit,sub,'')+'<div class="cx-msg">Carregando solicitações do RH…</div></section>';
+ if(Q.state==='error')return cab9(tit,sub,'')+'<div class="cx-msg is-bad"><b>Falha na consulta do RH:</b> '+esc(Q.error)+
+   '<div class="cx-ajuda">Nenhuma solicitação foi apagada. A consulta é repetida automaticamente.</div></div></section>';
+ return null;}
+
+/* ── universo: a mesma resposta que esta peça já recebia ─────────────── */
+function universo9(){return Array.isArray(Q.todos)?Q.todos:Q.items;}
+function soDeslig9(l){return l.filter(function(x){return x&&x.dados&&x.dados.tipo==='desligamento';});}
+
+/* ── MODO ACOMPANHAMENTO (aba Visão Geral) ──────────────────────────── */
+function painelRH9(){
+ var tit='Movimentações de pessoal — acompanhamento',
+     sub='Visão consolidada do que está em andamento no fluxo de pessoal, no universo que a consulta autoriza para este perfil. '+
+         'Esta tela não registra decisões: os pedidos são tratados na aba Solicitações.';
+ var e=estado9(tit,sub); if(e)return e;
+ var todos=universo9(), desl=soDeslig9(todos);
+ var nRH=0,nEnc=0,nDev=0,nResc=0,nSemResc=0;
+ todos.forEach(function(x){
+  if(x.status==='sol_aguardando_rh')nRH++;
+  if(x.status==='sol_ajuste')nDev++;
+ });
+ desl.forEach(function(x){
+  var d=x.dados||{};
+  if(x.status==='sol_enviada')nEnc++;
+  if(x.status==='sol_aguardando_rh'){ if(temResc9(d))nResc++; else nSemResc++; }
+ });
+ var h=cab9(tit,sub,'<button type="button" class="cx-btn is-pri" data-paba="solicitacoes">Acessar Solicitações</button>');
+
+ h+='<div class="cx-kpis">'+
+  '<div class="cx-kpi is-acao"><div class="cx-kpi-n">'+nRH+'</div><div class="cx-kpi-l">Aguardando tratamento do RH</div></div>'+
+  '<div class="cx-kpi is-warn"><div class="cx-kpi-n">'+nSemResc+'</div><div class="cx-kpi-l">Desligamentos sem cálculo de rescisão</div></div>'+
+  '<div class="cx-kpi is-ok"><div class="cx-kpi-n">'+nResc+'</div><div class="cx-kpi-l">Rescisões preenchidas</div></div>'+
+  '<div class="cx-kpi is-info"><div class="cx-kpi-n">'+nEnc+'</div><div class="cx-kpi-l">Encaminhadas ao Gerente Geral</div></div>'+
+  '<div class="cx-kpi is-warn"><div class="cx-kpi-n">'+nDev+'</div><div class="cx-kpi-l">Devolvidas aos gestores</div></div>'+
+  '<div class="cx-kpi is-tot"><div class="cx-kpi-n">'+todos.length+'</div><div class="cx-kpi-l">No fluxo · cada pedido uma vez</div></div>'+
+ '</div>';
+
+ /* ── concentração por gerência ── */
+ var g={},maior=0;
+ todos.forEach(function(x){
+  var k=ger9(x); if(!g[k])g[k]={n:0,rh:0,pend:0};
+  g[k].n++;
+  if(x.status==='sol_aguardando_rh'){g[k].rh++;g[k].pend++;}
+  if(x.status==='sol_ajuste')g[k].pend++;
+  if(g[k].n>maior)maior=g[k].n;
+ });
+ var chaves=Object.keys(g).sort(function(a,b){return g[b].n-g[a].n||a.localeCompare(b,'pt-BR');});
+ if(chaves.length){
+  h+='<div class="cx-bloco"><div class="cx-bloco-t">Demandas por gerência</div>';
+  chaves.forEach(function(k){
+   var pc=maior>0?Math.max(2,Math.round(g[k].n/maior*100)):0;
+   var share=todos.length>0?Math.round(g[k].n/todos.length*100):0;
+   h+='<div class="cx-barra"><div class="cx-barra-top"><span>'+esc(k)+'</span>'+
+     '<span class="cx-barra-v">'+g[k].n+' · '+share+'%'+(g[k].pend?' · '+g[k].pend+' pendente(s)':'')+'</span></div>'+
+     '<div class="cx-barra-t"><div class="cx-barra-f'+(g[k].rh?' is-acao':'')+'" style="width:'+pc+'%"></div></div></div>';
+  });
+  h+='<div class="cx-ajuda">Barras proporcionais à gerência com mais registros. O percentual é a participação no total do fluxo.</div></div>';
+ }
+
+ /* ── central de atenção: sem cards individuais nem justificativas ── */
+ var fila=Q.items||[];
+ h+='<div class="cx-bloco"><div class="cx-bloco-t">Precisa do RH agora</div>';
+ if(!fila.length) h+='<div class="cx-vazio">Nenhum desligamento aguardando cálculo de rescisão.</div>';
+ else {
+  var antigo=fila.slice().sort(function(a,b){return String(a.criada_em||'').localeCompare(String(b.criada_em||''));})[0];
+  h+='<div class="cx-dados" style="border-top:0;padding-top:0">'+
+    par9('Desligamentos na fila',String(fila.length))+
+    par9('Sem cálculo de rescisão',String(nSemResc))+
+    (antigo?par9('Pedido mais antigo',esc(data9(antigo.criada_em))):'')+
+   '</div>'+
+   '<div class="cx-acoes"><button type="button" class="cx-btn is-pri" data-paba="solicitacoes">Acessar Solicitações</button></div>';
+ }
+ h+='</div>';
+ return h+'<div class="cx-nota">Universo: '+todos.length+' registro(s) do fluxo de pessoal entregues pela consulta a este perfil, '+
+  'cada um contado uma única vez. Os indicadores acima não se somam entre si: um mesmo pedido aparece em mais de um recorte.</div></section>';
+}
+
+/* ── MODO OPERACIONAL (aba Solicitações) ────────────────────────────── */
+function filtrar9(l){
+ var q=String(F9.busca||'').trim().toLowerCase();
+ var r=l.filter(function(x){
+  var d=x.dados||{},p=pessoa9(x);
+  if(F9.ger&&ger9(x)!==F9.ger)return false;
+  if(F9.situacao&&x.status!==F9.situacao)return false;
+  if(F9.rescisao==='sim'&&!temResc9(d))return false;
+  if(F9.rescisao==='nao'&&temResc9(d))return false;
+  if(q){var alvo=[p.nome,p.matricula,d.cargo,d.modalidade].filter(Boolean).join(' ').toLowerCase();
+        if(alvo.indexOf(q)<0)return false;}
+  return true;
+ });
+ r.sort(function(a,b){var va=String(a.criada_em||''),vb=String(b.criada_em||'');
+  return F9.ordem==='recente'?vb.localeCompare(va):va.localeCompare(vb);});
+ return r;
+}
+function barra9(uni,vis){
+ var gers=[],sits=[];
+ uni.forEach(function(x){var k=ger9(x);if(gers.indexOf(k)<0)gers.push(k);
+  if(sits.indexOf(x.status)<0)sits.push(x.status);});
+ gers.sort(function(a,b){return a.localeCompare(b,'pt-BR');});
+ var ativo=F9.ger||F9.situacao||F9.rescisao||F9.busca||F9.ordem!=='antiga';
+ return '<div class="cx-filtros">'+
+  '<select data-rh-f="ger" aria-label="Filtrar por gerência"><option value="">Todas as gerências</option>'+
+   gers.map(function(v){return '<option value="'+esc(v)+'"'+(F9.ger===v?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select>'+
+  '<select data-rh-f="situacao" aria-label="Filtrar por situação"><option value="">Todas as situações</option>'+
+   sits.map(function(s){return '<option value="'+esc(s)+'"'+(F9.situacao===s?' selected':'')+'>'+esc(rot9(s))+'</option>';}).join('')+'</select>'+
+  '<select data-rh-f="rescisao" aria-label="Filtrar pelo cálculo da rescisão">'+
+   '<option value="">Rescisão: todas</option>'+
+   '<option value="nao"'+(F9.rescisao==='nao'?' selected':'')+'>Sem cálculo</option>'+
+   '<option value="sim"'+(F9.rescisao==='sim'?' selected':'')+'>Já calculada</option></select>'+
+  '<select data-rh-f="ordem" aria-label="Ordenar por data">'+
+   '<option value="antiga"'+(F9.ordem==='antiga'?' selected':'')+'>Mais antigas primeiro</option>'+
+   '<option value="recente"'+(F9.ordem==='recente'?' selected':'')+'>Mais recentes primeiro</option></select>'+
+  '<input data-rh-f="busca" type="search" placeholder="Buscar nome ou matrícula" value="'+esc(F9.busca)+'">'+
+  (ativo?'<button type="button" class="cx-limpar" data-rh-f-limpar="1">Limpar filtros</button>':'')+
+  '<div class="cx-conta">'+vis.length+' de '+uni.length+' solicitação(ões) exibida(s)'+
+   (ativo?' · filtro visual sobre os registros já carregados':'')+'</div></div>';
+}
+function cartao9(x){
+ var d=x.dados||{},p=pessoa9(x),acao=x.status==='sol_aguardando_rh',tem=temResc9(d);
+ var dados=par9('Matrícula',esc(p.matricula))+
+  par9('Gerência',esc(ger9(x)))+
+  par9('Centro de custo',esc(cc9(x)))+
+  (d.cargo?par9('Cargo',esc(d.cargo)):'')+
+  par9('Tipo de movimentação',esc(tipo9(d.tipo)))+
+  par9('Data da solicitação',esc(data9(x.criada_em)))+
+  par9('Competência prevista',d.mesInicio?'Mês '+esc(d.mesInicio):'Não informada')+
+  (d.dataDesligamento?par9('Data prevista',esc(d.dataDesligamento)):'')+
+  (d.modalidade?par9('Modalidade',esc(d.modalidade)):'')+
+  par9('Substituição',d.temReposicao?(d.mesReposicao?'Prevista para o mês '+esc(d.mesReposicao):'Prevista'):'Não prevista')+
+  par9('Cálculo da rescisão',tem?'Preenchido':'Pendente')+
+  (tem?par9('Valor da rescisão',moeda9(d.rh_rescisao)):'');
+ return '<article class="cx-card'+(acao?' is-acao':'')+'">'+
+  '<div class="cx-card-top"><div><div class="cx-tipo">'+esc(p.nome)+'</div>'+
+   '<div class="cx-onde">'+esc(ger9(x))+' · '+esc(cc9(x))+'</div></div>'+
+   selo9(cls9(x.status),rot9(x.status))+'</div>'+
+  '<div class="cx-dados">'+dados+'</div>'+
+  trilha9(x.status)+
+  (d.justificativa?'<div class="cx-just"><span class="cx-just-l">Justificativa do gestor</span>'+esc(d.justificativa)+'</div>':'')+
+  (d.rh_parecer?'<div class="cx-just"><span class="cx-just-l">Parecer do RH</span>'+esc(d.rh_parecer)+'</div>':'')+
+  '<div class="cx-acoes"><button type="button" class="cx-btn'+(acao?' is-pri':'')+'" data-rh-abrir="'+esc(x.id)+'">'+
+   (tem?'Revisar análise':'Abrir e analisar')+'</button></div>'+
+ '</article>';
+}
+function operacional9(){
+ var tit='Solicitações do RH — central operacional',
+     sub='Desligamentos de todas as gerências aguardando validação do RH, da mais antiga para a mais recente. '+
+         'Abra o pedido e registre o cálculo da rescisão antes de encaminhar ao Gerente Geral.';
+ var e=estado9(tit,sub); if(e)return e;
+ var fila=Q.items||[];
+ var h=cab9(tit,sub,'');
+ if(!fila.length)return h+'<div class="cx-vazio">Nenhum desligamento aguardando RH neste momento.</div></section>';
+ var vis=filtrar9(fila);
+ h+=barra9(fila,vis);
+ if(!vis.length)h+='<div class="cx-vazio">Nenhuma solicitação corresponde aos filtros. Limpe os filtros para ver as '+fila.length+' da fila.</div>';
+ else h+='<div class="cx-grid">'+vis.map(cartao9).join('')+'</div>';
+ return h+'<div class="cx-nota">'+fila.length+' solicitação(ões) na fila, cada uma contada uma única vez. '+
+  'Os filtros agem apenas sobre estes registros já carregados: nenhuma consulta ao banco é refeita.</div></section>';
+}
+
 window.__SOGIPA_RH_FILA_V9=function(){
- var h='<section id="rh-fila-v9" style="margin:0 0 18px;background:#202331;color:#f5f7ff;border:1px solid #454b67;border-radius:10px;overflow:hidden">'+
- '<div style="display:flex;justify-content:space-between;align-items:center;padding:18px 20px;border-bottom:1px solid #42465f"><b>Fila do RH — solicitações aguardando rescisão</b><span style="font-size:12px">'+(Q.state==='ok'?Q.items.length+' aguardando validação':'Consulta ao Supabase')+'</span></div>'+
- '<div style="padding:16px 20px">';
- if(Q.state==='loading')h+='<p>Carregando solicitações do RH...</p>';
- else if(Q.state==='error')h+='<p style="color:#ffc4c4"><b>Falha na consulta do RH:</b> '+esc(Q.error)+'</p>';
- else if(!Q.items.length)h+='<p>Nenhum desligamento aguardando RH neste momento.</p>';
- else {h+='<b>Desligamentos aguardando validação do RH</b><p style="font-size:12px">Abra o pedido e registre o cálculo da rescisão antes de encaminhar ao Gerente Geral.</p>'+
- '<div style="overflow:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">COLABORADOR / MATRÍCULA</th><th style="text-align:left">GERÊNCIA</th><th style="text-align:left">SITUAÇÃO</th><th style="text-align:left">AÇÃO</th></tr></thead><tbody>';
- Q.items.forEach(function(x){var d=x.dados||{},D=window.DESLIGAMENTO,person={};try{if(D&&D.identificarColaborador)person=D.identificarColaborador(x)||{};}catch(_){}
- var nome=person.nome||d.colaboradorNome||d.nome||'Solicitação '+x.id;var mat=person.matricula||d.matricula||'';var ger='Gerência '+x.gerencia_id;
- try{if(D&&D.nomeGerencia)ger=D.nomeGerencia(x)||ger;}catch(_){}
- h+='<tr><td style="padding:11px 8px;border-top:1px solid #363b51"><b>'+esc(nome)+'</b><div style="font-size:11px">'+esc(mat)+'</div></td><td style="padding:11px 8px;border-top:1px solid #363b51">'+esc(ger)+'</td><td style="padding:11px 8px;border-top:1px solid #363b51">Aguardando validação do RH</td><td style="padding:11px 8px;border-top:1px solid #363b51"><button type="button" class="btn pri sm" data-rh-abrir="'+esc(x.id)+'">Abrir e analisar</button></td></tr>';});h+='</tbody></table></div>';}
- h+='<div style="margin-top:14px"><button type="button" class="btn sm" data-rh-v9-refresh="1">Atualizar solicitações</button></div></div></section>';return h;
+ return aba9()==='visao' ? painelRH9() : operacional9();
 };
+/* Filtros visuais: alteram apenas F9 e repintam pela mesma paint() que a
+   peça já usava. Nenhuma consulta, permissão ou regra é tocada. */
+document.addEventListener('change',function(e){
+ var t=e.target;if(!t||!t.closest)return;
+ var n=t.closest('[data-rh-f]');if(!n)return;
+ if(!document.getElementById('rh-fila-v9'))return;
+ e.stopImmediatePropagation();
+ F9[n.getAttribute('data-rh-f')]=t.value;Q.last=Date.now();paint();
+},true);
+document.addEventListener('input',function(e){
+ var t=e.target;if(!t||!t.closest)return;
+ if(!t.closest('[data-rh-f="busca"]'))return;
+ if(!document.getElementById('rh-fila-v9'))return;
+ F9.busca=t.value;Q.last=Date.now();
+ clearTimeout(window.__rhF9Timer);
+ window.__rhF9Timer=setTimeout(function(){
+  paint();
+  var c=document.querySelector('[data-rh-f="busca"]');
+  if(c){c.focus();try{c.setSelectionRange(c.value.length,c.value.length);}catch(err){}}
+ },220);
+},true);
+document.addEventListener('click',function(e){
+ var t=e.target;if(!t||!t.closest)return;
+ if(!t.closest('[data-rh-f-limpar]'))return;
+ e.stopImmediatePropagation();
+ F9={ger:'',situacao:'',rescisao:'',busca:'',ordem:'antiga'};Q.last=Date.now();paint();
+},true);
 document.addEventListener('click',function(e){var b=e.target.closest('[data-rh-v9-refresh]');if(!b)return;e.preventDefault();e.stopPropagation();Q.lastAuth=0;Q.state='loading';paint();if(authorized())update();else check();},true);
 setInterval(function(){if(!authorized())check();else if(!Q.loading&&Date.now()-Q.last>12000)update();},1500);
 window.addEventListener('focus',function(){if(authorized())update();else check();});
