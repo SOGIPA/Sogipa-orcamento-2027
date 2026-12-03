@@ -11398,7 +11398,20 @@ var APP = (function () {
 
     /* O gestor identificado sai da tabela para não aparecer duas vezes.
        Ele continua em `todos`, então totais e percentuais não mudam. */
-    var gestor = PP.responsavelDe(todos);
+    /* ── QUADRO ÚNICO ──
+       A área é identificada pelo seu ID INSTITUCIONAL, resolvido por tabela
+       de nome exato — sem correspondência parcial de título. Apenas a
+       Administrativa (id 2) é apresentada em quadro único: sem card de
+       gestor e com todos os colaboradores na mesma tabela. As demais áreas
+       seguem exatamente como antes.
+       Nenhum cadastro, valor, encargo ou cálculo é alterado: o que muda é
+       onde a pessoa aparece, não o que ela custa. */
+    var ID_INST_AREA = {'Gerência Geral':1,'Administrativa':2,'Operações':3,'Esportes':4,
+      'Manutenção':5,'RH':6,'TI':7,'Projetos e Obras':8,'Projetos e Planejamento':9,'Comunicação':10};
+    var quadroUnico = (ID_INST_AREA[String(areaRef || '').trim()] === 2);
+    /* Sem gestor destacado, `equipe` abaixo recebe `todos` e o colaborador
+       que seria o card volta para a tabela, uma única vez. */
+    var gestor = quadroUnico ? null : PP.responsavelDe(todos);
     var equipe = gestor
       ? todos.filter(function (x) { return x.c !== gestor.c; })
       : todos;
@@ -11407,20 +11420,32 @@ var APP = (function () {
     var cfg = A.BUSCA.registrar({
       input: "pBusca", resultados: "resQuadro", contador: "cntQuadro", dados: equipe,
       texto: function (x) { return x.c.nome + " " + (x.c.cargo || "") + " " + (x.c.matricula || "") + " " + x.cc.nome; },
-      ordena: function (l) { return l.slice().sort(function (a, b) { return PP.custoMensal(b.c) - PP.custoMensal(a.c); }); },
+      ordena: function (l) {
+        /* Em quadro único a ordem é pelo salário-base, do maior para o
+           menor. Nas demais áreas segue sendo por custo mensal, como antes. */
+        return quadroUnico
+          ? l.slice().sort(function (a, b) {
+              return (Number(b.c.salarioBase) || 0) - (Number(a.c.salarioBase) || 0); })
+          : l.slice().sort(function (a, b) {
+              return PP.custoMensal(b.c) - PP.custoMensal(a.c); });
+      },
       render: function (lista) { return quadroCorpo(lista, totMensal, LIM); },
       rotulo: function (lista) {
-        return lista.length === equipe.length
-          ? A.plural(equipe.length, "pessoa na equipe", "pessoas na equipe") +
-            (gestor ? " · gestor no card acima" : "")
-          : lista.length + " de " + equipe.length + (lista.length ? "" : " · nenhum resultado");
+        if (lista.length !== equipe.length)
+          return lista.length + " de " + equipe.length + (lista.length ? "" : " · nenhum resultado");
+        /* Em quadro único não há "equipe" em oposição a um gestor: todos
+           estão na mesma tabela, e o texto diz exatamente isso. */
+        return quadroUnico
+          ? A.plural(equipe.length, "pessoa", "pessoas")
+          : A.plural(equipe.length, "pessoa na equipe", "pessoas na equipe") +
+            (gestor ? " · gestor no card acima" : "");
       }
     });
     var inicial = A.BUSCA.filtrar(cfg, S.pBusca || "");
 
     var out = (comImport ? faixaImportar() : "") +
       stitle("Quadro atual" + (nome ? " — " + esc(nome) : ""), A.plural(todos.length, "pessoa") + " · R$");
-    out += cabecalhoQuadro(g, todos, gestor, totMensal, !!secaoGestores);
+    out += cabecalhoQuadro(g, todos, gestor, totMensal, !!secaoGestores, quadroUnico);
     if (secaoGestores) out += secaoGestores;
     out += '<div class="row" style="margin-bottom:14px">' +
       '<div class="field" style="flex:1;max-width:340px"><input id="pBusca" type="text" autocomplete="off" ' +
@@ -11437,11 +11462,15 @@ var APP = (function () {
 
   /* Gestor da área, seus números e, quando houver, aviso de quem veio de
      outro centro. Os valores aqui são leitura da mesma fonte da tabela. */
-  function cabecalhoQuadro(g, todos, resp, totMensal, incluirGestores) {
+  function cabecalhoQuadro(g, todos, resp, totMensal, incluirGestores, ocultarGestor) {
     if (resp === undefined) resp = PP.responsavelDe(todos);
     var vindos = todos.filter(function (x) { return x.realocado; });
     var nEquipe = resp ? todos.length - 1 : todos.length;
+    /* Quando a área é apresentada em quadro único, o card do gestor não é
+       emitido — nem como "não identificado". O restante do cabeçalho, com
+       a contagem de pessoas e os centros de custo, permanece igual. */
     var out = '<div class="qd-head">' +
+      (ocultarGestor ? '' :
       '<div class="qd-resp">' +
       (resp
         ? '<label>Gestor da área</label><b>' + esc(resp.c.nome) + "</b><span>" +
@@ -11449,7 +11478,7 @@ var APP = (function () {
           (resp.c.matricula ? " · matrícula " + esc(resp.c.matricula) : "") + "</span>"
         : '<label>Gestor da área</label><b class="neu">não identificado</b>' +
           "<span>nenhum cargo de chefia registrado nesta área</span>") +
-      "</div>" +
+      "</div>") +
       '<div class="qd-tot"><label>' + (incluirGestores ? "Gestores e pessoas na área" : "Pessoas na área") + '</label><b>' + (incluirGestores && window.GG_SOLICITACOES ? window.GG_SOLICITACOES.gerentes().length + " gestores · " + todos.length + " pessoas na área" : todos.length) + "</b>" +
       "<span>" + (resp ? "1 gestor + " + A.plural(nEquipe, "na equipe", "na equipe") + " · " : "") +
       A.plural(new Set(todos.map(function (x) { return x.cc.numero; })).size,
