@@ -23710,6 +23710,10 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
      já nasce salva — tem botão próprio e não depende do salvamento da
      matriz. `rascunho` é só o que ainda está na caixa de texto, ou a
      edição aberta: é isso, e só isso, que conta como pendência. */
+  /* V7 — o que a restrição do banco aceita hoje. Lista declarada aqui para a
+     mensagem de erro poder ser específica; o painel envia os oito
+     identificadores e a adequação da restrição é alteração de banco. */
+  var ATIVIDADES_ACEITAS = ["cota", "dependente", "reingressos", "joia", "mensalidades"];
   var PLANO = { valores: {}, registros: {}, rascunho: {}, atualizadoEm: null };
   var REPO = {
     modo: "memoria-sessao",
@@ -23732,11 +23736,20 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
           (r.data || []).forEach(function (x) {
             if (!pecaById(x.atividade) || x.mes < 1 || x.mes > 12) return;
             if (!salvo[x.atividade]) salvo[x.atividade] = {};
-            salvo[x.atividade][x.mes-1] = x.valor;
+            if (!salvo[x.atividade]) salvo[x.atividade] = {};
+            /* Coerção explícita: coluna numérica pode chegar como texto, e
+               um total em texto vira concatenação. `salvarBanco` já fazia
+               Number() na releitura; a carga inicial não fazia. */
+            var nv = Number(x.valor);
+            if (!isFinite(nv)) return;
+            salvo[x.atividade][x.mes-1] = nv;
           });
           REPO.salvo.valores = salvo;
           PLANO.valores = JSON.parse(JSON.stringify(salvo));
-          return {ok:true,linhas:(r.data||[]).length};
+          REPO.carregadoEm = new Date().toISOString();
+          REPO.atividadesNoBanco = Object.keys(salvo);
+          return {ok:true,linhas:(r.data||[]).length,
+            atividades:REPO.atividadesNoBanco.length};
         });
     },
     salvarBanco: function () {
@@ -23758,7 +23771,10 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
       if(invalidos.length)return Promise.resolve({ok:false,motivo:"Valores inválidos: "+invalidos.join(", ")});
       if(Object.keys(PLANO.rascunho).some(function(pid){var r=PLANO.rascunho[pid]||{};return !!String(r.novo||"").trim() || !!r.edicaoId;}))
         return Promise.resolve({ok:false,motivo:"Há textos de Pró-Memória ainda em edição. Registre-os antes de salvar a matriz."});
-      if(!linhas.length)return Promise.resolve({ok:true,linhas:0});
+      /* V7: zero linhas não é gravação. Devolver ok:true aqui fazia a tela
+         exibir "Alterações salvas" sem que nada tivesse ido ao banco. */
+      if(!linhas.length)return Promise.resolve({ok:true,linhas:0,gravou:false,
+        semAlteracao:true,motivo:"Nenhuma alteração a gravar: os valores da tela são iguais aos do banco."});
       REPO._salvando=true;
       var antes=JSON.parse(JSON.stringify(anterior));
       return SB.from("associacoes_orcamento_pecas_2027").select("atividade,mes,valor").eq("exercicio",2027)
@@ -23769,10 +23785,31 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
           var key=x.atividade+":"+x.mes, ant=(antes[x.atividade]||{})[x.mes-1], atual=remoto[key];
           return ant===undefined ? atual!==undefined : (atual===undefined || Math.abs(atual-Number(ant))>0.005);
         });
+        var semBase=conflitos.filter(function(x){return (antes[x.atividade]||{})[x.mes-1]===undefined;});
+        if(semBase.length===conflitos.length && conflitos.length)
+          throw Error("Esta sessão não carregou os valores já gravados desta peça, "
+            +"e gravar agora sobrescreveria às cegas o que está no banco: "
+            +semBase.map(function(x){return x.atividade+"/"+x.mes;}).join(", ")
+            +". Atualize a peça e repita a alteração. Nada foi gravado.");
         if(conflitos.length)throw Error("Outra pessoa alterou estas contas. Atualize a tela antes de gravar: "+conflitos.map(function(x){return x.atividade+"/"+x.mes;}).join(", "));
         return SB.from("associacoes_orcamento_pecas_2027").upsert(linhas,{onConflict:"exercicio,atividade,mes"}).select("atividade,mes,valor");
       }).then(function(grava){
-        if(grava.error)throw Error(grava.error.message);
+        if(grava.error){
+          var msg=String(grava.error.message||grava.error);
+          /* A restrição do banco aceita hoje apenas cinco atividades. Uma
+             mensagem de Postgres crua não diz ao gestor o que fazer. */
+          if(msg.indexOf("atividade_check")>=0){
+            var recusadas=linhas.map(function(x){return x.atividade;})
+              .filter(function(a,i,t){return t.indexOf(a)===i && ATIVIDADES_ACEITAS.indexOf(a)<0;});
+            throw Error("O banco ainda não aceita "
+              +(recusadas.length?recusadas.join(", "):"esta atividade")
+              +". A restrição associacoes_orcamento_pecas_2027_atividade_check permite somente "
+              +ATIVIDADES_ACEITAS.join(", ")
+              +". Nada foi gravado e nenhum valor existente foi alterado. "
+              +"A adequação da restrição é alteração de banco e depende de autorização.");
+          }
+          throw Error(msg);
+        }
         if(!grava.data || grava.data.length!==linhas.length)throw Error("Resposta incompleta do banco: "+(grava.data||[]).length+"/"+linhas.length);
         return SB.from("associacoes_orcamento_pecas_2027").select("atividade,mes,valor").eq("exercicio",2027);
       }).then(function(leitura){
@@ -23788,7 +23825,9 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
         if(window.SBDATA && typeof window.SBDATA.carregarDRE==="function"){
           try{window.SBDATA.carregarDRE();}catch(e){console.warn("DRE: atualização não confirmada",e);}
         }
-        return {ok:true,linhas:linhas.length};
+        REPO.confirmadoEm = new Date().toISOString();
+        return {ok:true,linhas:linhas.length,gravou:true,
+          contas:linhas.map(function(x){return x.atividade+"/"+x.mes;})};
       }).catch(function(e){return {ok:false,motivo:String(e.message||e)};})
       .then(function(r){REPO._salvando=false;return r;});
     },
@@ -23973,6 +24012,55 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
   function total(peca, campo) { return totalEm("rascunho", peca, campo); }
   function totalSalvo(peca, campo) { return totalEm("salvo", peca, campo); }
 
+  /* ─── V8 · REFERÊNCIA IMPORTADA NO CONSOLIDADO DA ÁREA ───
+
+     O total da área somava apenas as peças com gravação, enquanto a linha 6
+     da DRE soma as oito — cinco gravadas e três respondendo pela referência
+     importada. Os dois números divergiam em R$ 105.000 e ambos estavam
+     certos para o que mediam: um era "o que o gestor gravou", o outro "o que
+     a receita associativa vale hoje". Faltava apresentar os dois, e fazer o
+     total da área ser comparável com a DRE.
+
+     A referência vem da MESMA fonte que a DRE lê — DB.m27, em R$ mil,
+     carregada de orcamento_dre_importada_2027. Nenhum valor é fixado aqui,
+     nenhuma segunda verdade é criada, e a conversão de unidade acontece num
+     ponto só. Gravação tem precedência absoluta: peça com qualquer mês
+     confirmado não consulta a referência. */
+  function serieImportadaDaPeca(p) {
+    if (totalConfirmado(p) !== null) return null;   /* gravação manda */
+    var linha = linhaDREDe(p.id);
+    if (!linha) return null;
+    var s = window.DB && window.DB.m27 && window.DB.m27[String(linha)];
+    if (!Array.isArray(s)) return null;
+    var out = [], m, algum = false;
+    for (m = 0; m < 12; m++) {
+      var v = s[m];
+      if (v === null || v === undefined || !isFinite(Number(v))) { out.push(null); continue; }
+      algum = true;
+      out.push(r2(Number(v) * 1000));               /* R$ mil → reais */
+    }
+    return algum ? out : null;
+  }
+  function referenciaImportada(p) {
+    var s = serieImportadaDaPeca(p);
+    if (!s) return null;
+    var t = 0, algum = false;
+    s.forEach(function (v) { if (v === null) return; algum = true; t += v; });
+    return algum ? r2(t) : null;
+  }
+  /* As peças que hoje respondem por referência, nomeadas — para a tela
+     poder dizer quais são, em vez de embutir R$ 105.000 num total mudo. */
+  function importadasDaArea() {
+    var t = 0, algum = false, quais = [];
+    PECAS.forEach(function (p) {
+      var v = referenciaImportada(p);
+      if (v === null) return;
+      algum = true; t += v;
+      quais.push({ peca: p.id, nome: p.nome, linhaDRE: linhaDREDe(p.id), valor: v });
+    });
+    return { total: algum ? r2(t) : null, pecas: quais, n: quais.length };
+  }
+
   /* Total da área: soma apenas as peças que têm orçamento salvo. O que
      está sendo digitado ainda não faz parte do consolidado. */
   function totalGeral(campo) {
@@ -23999,6 +24087,48 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
     return acc;
   }
 
+  /* ─── V7 · CAMADA CONFIRMADA, SEM A MATRIZ POR BAIXO ───
+     `valorEm("salvo", …)` responde com a matriz importada onde o gestor não
+     tocou — é o que faz a grade nascer preenchida, e isso é correto para a
+     tela. Para a DRE e para o status da peça, porém, confundir importado com
+     gravado produz exatamente o "total aparentemente correto" que não se
+     pode apresentar. Estas funções leem SÓ o que o banco confirmou. */
+  function mesesConfirmados(p) {
+    var g = (REPO.salvo.valores || {})[p.id] || {}, n = 0, m;
+    for (m = 0; m < 12; m++) if (g[m] !== undefined && g[m] !== null) n++;
+    return n;
+  }
+  function serieConfirmada(p) {
+    var g = (REPO.salvo.valores || {})[p.id] || {}, out = [], m;
+    for (m = 0; m < 12; m++) {
+      var v = g[m];
+      out.push(v === undefined || v === null || !isFinite(Number(v)) ? null : Number(v));
+    }
+    return out;
+  }
+  function totalConfirmado(p) {
+    var s = serieConfirmada(p), t = 0, algum = false;
+    s.forEach(function (v) { if (v === null) return; algum = true; t += v; });
+    return algum ? r2(t) : null;
+  }
+  /* Quantos meses são gravação e quantos são referência importada. */
+  function proveniencia(p) {
+    var c = mesesConfirmados(p), tot = 0, m;
+    var s = serieEm("salvo", p, "o27");
+    for (m = 0; m < 12; m++) if (s[m] !== null && s[m] !== undefined) tot++;
+    var imp = tot - c;
+    return { confirmados: c, importados: imp, mesesComValor: tot,
+      totalConfirmado: totalConfirmado(p),
+      origem: c === 0 ? (tot ? "importada" : "ausente") : (imp ? "mista" : "confirmada") };
+  }
+  /* Vínculo contábil das oito peças. Mapa explícito: não se deduz linha de
+     DRE por semelhança de nome. Espelha PONTES em dre-consolidada. */
+  var LINHA_DRE_DE = { mensalidades: 7, cota: 8, dependente: 9, reingressos: 10,
+    desligamentos: 11, carteiras: 12, temporario: 13, joia: 14 };
+  function linhaDREDe(id) {
+    return Object.prototype.hasOwnProperty.call(LINHA_DRE_DE, id) ? LINHA_DRE_DE[id] : null;
+  }
+
   /* Quantos dos doze meses de 2027 têm valor salvo. Zero informado
      conscientemente conta como mês preenchido; null não conta. */
   function mesesInformados(p) {
@@ -24009,18 +24139,30 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
     return n;
   }
 
-  /* Estado de cada peça, lido sempre da camada salva:
+  /* Estado de cada peça, lido da camada CONFIRMADA:
 
-       Aguardando projeção — nenhum mês de 2027 registrado;
-       Em elaboração       — há orçamento salvo, mas faltam meses;
-       Projetada           — os doze meses informados.
+       Aguardando projeção   — nenhum mês gravado no banco;
+       Em elaboração         — há gravação, mas faltam meses;
+       Projetada             — os doze meses gravados.
 
-     Um único mês digitado não transforma a peça em concluída, e o que
-     está salvo vale para a DRE mesmo com a peça ainda em elaboração. */
+     V7: a contagem passou a ser a dos meses efetivamente confirmados no
+     Supabase. Antes contava `serieSalva`, que completa os vazios com a
+     matriz importada — e uma peça sem nenhuma gravação aparecia como
+     "Projetada". Com o banco carregado o rótulo é o mesmo de antes; a
+     diferença só aparece onde havia aparência de completude sem gravação,
+     que é precisamente o que se quer enxergar. */
   function statusPeca(p) {
-    var n = mesesInformados(p);
-    if (n === 0) return { id: "pendente", rotulo: "Aguardando projeção", cls: "aten", meses: 0 };
-    if (n < 12) return { id: "elaboracao", rotulo: "Em elaboração", cls: "aten", meses: n };
+    var n = mesesConfirmados(p);
+    var pv = proveniencia(p);
+    if (n === 0) {
+      if (pv.mesesComValor) {
+        return { id: "importada", rotulo: "Referência importada", cls: "aten", meses: 0,
+          importados: pv.importados };
+      }
+      return { id: "pendente", rotulo: "Aguardando projeção", cls: "aten", meses: 0 };
+    }
+    if (n < 12) return { id: "elaboracao", rotulo: "Em elaboração", cls: "aten", meses: n,
+      importados: pv.importados };
     return { id: "projetada", rotulo: "Projetada", cls: "fav", meses: 12 };
   }
 
@@ -24152,6 +24294,7 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
     var o27 = totalSalvo(p, "o27"), r26 = totalSalvo(p, "r26");
     var d = (o27 === null || r26 === null) ? null : r2(o27 - r26);
     var st = statusPeca(p), regs = registrosOrdenados(p.id);
+    var pv = proveniencia(p);
     return {
       modulo: "associacoes", peca: p.id, nome: p.nome,
       gerencia: "Associações", natureza: "Receita",
@@ -24160,6 +24303,21 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
         2024: totalSalvo(p, "r24"), 2025: totalSalvo(p, "r25") },
       realizado2026: r26, referencia2026: r26,
       orcado2027: o27, curva2027: o27 === null ? null : serieSalva(p, "o27"),
+      /* ─── V7 · PROVENIÊNCIA DO VALOR ───
+         `orcado2027` continua sendo o que a peça responde. O que faltava era
+         dizer DE ONDE ele vem: a camada "salvo" devolvia silenciosamente a
+         matriz importada nos meses em que o gestor não tocou, e um total
+         composto por doze meses importados ficava indistinguível de um
+         total gravado. Gravação parcial precisa ser sinalizada, não
+         apresentada como se estivesse completa. */
+      mesesConfirmados: pv.confirmados,
+      mesesImportados: pv.importados,
+      origemCamada: pv.origem,
+      confirmadaNoBanco: pv.origem === "confirmada",
+      gravacaoParcial: pv.origem === "mista",
+      totalConfirmado: pv.totalConfirmado,
+      curvaConfirmada: pv.confirmados ? serieConfirmada(p) : null,
+      linhaDREId27: linhaDREDe(p.id),
       /* Nulos por contrato, não por falta de dado. A peça financeira lê
          exclusivamente a camada ORÇAMENTO: nenhum valor de Realizado
          2027 do Quadro Social pode chegar à DRE por aqui. */
@@ -24189,9 +24347,32 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
       temR26 = true; r26Ativas += t;
     });
     r26Ativas = temR26 ? r2(r26Ativas) : null;
+    /* V8: o desvio continua sendo calculado sobre o GRAVADO, contra a
+       referência de 2026 das mesmas peças. Somar a referência importada no
+       numerador sem contrapartida no denominador produziria um desvio
+       falso — e a comparação equivalente é o que dá sentido ao número. */
     var d = (o27 === null || r26Ativas === null) ? null : r2(o27 - r26Ativas);
+    var imp = importadasDaArea();
+    var totalComImportadas = (o27 === null && imp.total === null) ? null
+      : r2((o27 || 0) + (imp.total || 0));
+    /* A curva da área também passa a incluir os meses das referências,
+       para a leitura mensal somar o mesmo total da leitura anual. */
+    var curvaArea = curvaGeral("o27");
+    PECAS.forEach(function (p) {
+      var s = serieImportadaDaPeca(p);
+      if (!s) return;
+      for (var m = 0; m < 12; m++) {
+        if (s[m] === null) continue;
+        curvaArea[m] = r2((curvaArea[m] || 0) + s[m]);
+      }
+    });
     return {
-      orcado2027: o27, realizado2026: r26,
+      /* orcado2027 é o total da receita associativa, comparável com a linha
+         6 da DRE. orcadoGravado é só o que foi efetivamente salvo. */
+      orcado2027: totalComImportadas,
+      orcadoGravado: o27,
+      importadas: imp,
+      realizado2026: r26,
       /* A comparação usa só as peças projetadas: confrontar um total
          parcial de 2027 com o total cheio de 2026 daria um desvio falso. */
       referencia2026Comparavel: r26Ativas,
@@ -24203,7 +24384,11 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
       emElaboracao: ativas.filter(function (p) { return statusPeca(p).id === "elaboracao"; })
         .map(function (p) { return p.nome; }),
       pendentes: pend.map(function (p) { return p.nome; }),
-      curva2027: curvaGeral("o27"),
+      curva2027: curvaArea,
+      curvaGravada: curvaGeral("o27"),
+      /* "parcial" continua significando: há peça sem nenhuma gravação. A
+         referência importada responde pela linha, mas não é orçamento
+         elaborado — a distinção não pode se perder no total. */
       parcial: pend.length > 0
     };
   }
@@ -24672,6 +24857,14 @@ var ASSOC_QUADRO = {"fonte":"ASSOCIAÇÕES 2027.xlsx","abas":{"operacional":"PA"
     abrirEdicao: abrirEdicao, fecharEdicao: fecharEdicao,
     efetivarRascunho: efetivarRascunho,
     mesesInformados: mesesInformados,
+    /* V7 — proveniência: o que o banco confirmou, separado do que a matriz
+       importada responde. A DRE precisa saber a diferença. */
+    mesesConfirmados: mesesConfirmados, serieConfirmada: serieConfirmada,
+    totalConfirmado: totalConfirmado, proveniencia: proveniencia,
+    /* V8 — referência importada, lida da mesma fonte que a DRE usa. */
+    referenciaImportada: referenciaImportada, importadasDaArea: importadasDaArea,
+    serieImportadaDaPeca: serieImportadaDaPeca,
+    LINHA_DRE_DE: LINHA_DRE_DE, linhaDREDe: linhaDREDe,
     statusPeca: statusPeca, pecasAtivas: pecasAtivas, pecasPendentes: pecasPendentes,
     quadroSocial: quadroSocial, quadroOrigem: quadroOrigem, quadroResumo: quadroResumo,
     /* Quadro Social — fonte única, três leituras. */
@@ -26999,8 +27192,23 @@ if (typeof APP !== "undefined" && APP) {
         r.desvioPct === null ? "—" : lt.seta + " " + A.signPct(r.desvioPct) + " · " + lt.rotulo,
         lt.cls) +
       kpi("Peças aguardando", String(r.nPendentes),
-        r.nPendentes ? "não entram no total" : "nenhuma", r.nPendentes ? "aten" : "neu") +
+        r.nPendentes ? "por referência importada" : "nenhuma", r.nPendentes ? "aten" : "neu") +
       "</div>";
+
+    /* V8: o total da área passou a incluir as peças que ainda respondem pela
+       referência importada, para bater com a linha 6 da DRE. Dizer isso é
+       obrigação: um total maior sem explicação parece erro de soma. */
+    if (r.importadas && r.importadas.total !== null) {
+      out += '<div class="gap"></div><div class="pl-prem">' +
+        "<b>Do total acima, " + A.money(r.importadas.total) + " vêm de referência importada, não de gravação.</b>" +
+        "<span>" +
+        r.importadas.pecas.map(function (x) {
+          return esc(x.nome) + " — " + A.money(x.valor) + " (linha " + x.linhaDRE + " da DRE)";
+        }).join(" · ") +
+        ". Essas peças ainda não receberam lançamento: a Base DRE responde por elas, " +
+        "e o primeiro salvamento válido assume a linha. Orçamento efetivamente gravado: <b>" +
+        A.money(r.orcadoGravado) + "</b>.</span></div>";
+    }
 
     if (r.parcial) {
       out += '<div class="gap"></div><div class="pl-prem">' +
@@ -27346,7 +27554,10 @@ if (typeof APP !== "undefined" && APP) {
       (n ? "Os valores e textos ainda não foram registrados." :
         (AS.REPO.temSalvo() ? "Último salvamento nesta sessão." : "Nada editado nesta sessão.")) +
       '</span><span id="assFeed" style="margin-left:9px">' +
-      (!n && S.assFeed ? '<span class="pl-ok">✓ Alterações salvas</span>' : "") +
+      (!n && S.assFeed ? '<span class="pl-ok">✓ ' +
+        (S.assFeedN ? A.plural(S.assFeedN, "mês gravado e confirmado no banco",
+          "meses gravados e confirmados no banco") : "Gravação confirmada no banco") +
+        "</span>" : "") +
       "</span></div>" +
       '<div class="row" style="margin-left:auto;gap:8px">' +
       '<button class="btn sm" data-assacao="descartar"' + (n ? "" : " disabled") + ">Descartar alterações</button>" +
@@ -27637,6 +27848,9 @@ if (typeof APP !== "undefined" && APP) {
       AS.REPO.salvarBanco().then(function (r) {
         S.assSalvando = false;
         if (!r.ok) {window.alert("Falha ao salvar: " + (r.motivo||"sem confirmação"));render();return;}
+        /* V7: "nada a gravar" não é gravação — avisa e permanece na peça,
+           em vez de sair dando a alteração por registrada. */
+        if (!r.gravou) {window.alert(r.motivo || "Nenhuma alteração a gravar.");render();return;}
         /* Banco ja foi relido e confirmado: nao sobrescrever snapshot com memoria local. */
         S.assRegEdit = null;
         var d2 = S.assSaida; S.assSaida = null; concluirSaida(d2, render);
@@ -27651,11 +27865,18 @@ if (typeof APP !== "undefined" && APP) {
       S.assSalvando = true; S.assFeed = false;
       AS.REPO.salvarBanco().then(function (r) {
         S.assSalvando = false;
-        if (r.ok) {
+        /* V7: êxito só quando o banco confirmou gravação. Uma resposta
+           ok:true com zero linhas é "nada a gravar", não "salvo" — e não
+           pode acender o aviso de sucesso. */
+        if (r.ok && r.gravou) {
           /* Banco ja foi relido e confirmado: nao sobrescrever snapshot com memoria local. */
           S.assFeed = true; S.assRegEdit = null;
+          S.assFeedN = r.linhas;
+        } else if (r.ok && r.semAlteracao) {
+          S.assFeed = false; S.assFeedN = 0;
+          window.alert(r.motivo || "Nenhuma alteração a gravar.");
         } else {
-          S.assFeed = false;
+          S.assFeed = false; S.assFeedN = 0;
           window.alert("Não foi possível salvar Associações. Nenhum sucesso confirmado. " + (r.motivo || "Verifique o acesso."));
         }
         render();
@@ -30087,11 +30308,98 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
     11:13, 12:23, 13:69, 14:380,
     15:3854, 16:1326, 17:1015, 18:1144
   });
+
+  /* ─── V7 · A REFERÊNCIA FISCAL DEIXA DE PREVALECER SOBRE O ORÇAMENTO VIVO ───
+
+     A fotografia de 23/11/2026 era devolvida ANTES de qualquer consulta à
+     peça ou ao banco. Enquanto ela existisse para uma linha, nenhum
+     salvamento do gestor podia aparecer na DRE: o número estava congelado,
+     e a curva mensal — que nunca passou por aqui — respondia por outra
+     fonte. Daí o total anual divergir da soma dos doze meses na mesma linha.
+
+     A fotografia continua inteira. Muda de papel: passa a ser referência de
+     COMPARAÇÃO, entregue em `referenciaFiscal` ao lado do valor vivo, e
+     responde como ÚLTIMO RECURSO onde não há peça, série importada nem Base
+     — para que nenhuma linha que exibia número passe a exibir N/D.
+
+     Contenção deliberada: a correção vale para a receita associativa,
+     linhas 6 a 14. As linhas 15 a 18 seguem exatamente como estavam; a
+     divergência medida nelas vai como pendência no relatório. Não se altera
+     vínculo de outra área sem autorização.
+
+     HIERARQUIA, na ordem em que é consultada:
+       1. peça com valor salvo e confirmado no Supabase
+       2. referência importada da mesma linha (Base DRE), marcada como tal
+       3. soma das linhas-filhas
+       4. projeção da Base
+       5. referência fiscal de 23/11/2026, só como último recurso
+     Ausência de informação responde null — nunca zero. */
+  var LINHAS_ASSOCIACOES = Object.freeze([6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  var FISCAL_DATA = "23/11/2026";
+
+  function refFiscal(id) {
+    var n = Number(id);
+    return Object.prototype.hasOwnProperty.call(DRE_FISCAL_APROVADO_20271123, n)
+      ? DRE_FISCAL_APROVADO_20271123[n] : null;
+  }
+  /* Onde a fotografia ainda manda na exibição: fora de Associações. */
+  function fiscalPrevalece(id) {
+    return refFiscal(id) !== null && LINHAS_ASSOCIACOES.indexOf(Number(id)) < 0;
+  }
+  function temSerie(s) {
+    return Array.isArray(s) && s.some(function (v) {
+      return v !== null && v !== undefined && isFinite(Number(v));
+    });
+  }
+  function somaSerie(s) {
+    if (!Array.isArray(s)) return null;
+    var t = 0, algum = false;
+    s.forEach(function (v) {
+      if (v === null || v === undefined || !isFinite(Number(v))) return;
+      algum = true; t += Number(v);
+    });
+    return algum ? t : null;
+  }
+  /* PRIORIDADE 2 — referência importada da linha, em R$ mil, como a Base
+     DRE a entregou (orcamento_dre_importada_2027 → DB.m27). Nunca é
+     confundida com lançamento ativo: viaja marcada. */
+  function serieImportada(id) {
+    var s = window.DB && window.DB.m27 && window.DB.m27[String(id)];
+    return temSerie(s) ? s : null;
+  }
+  /* A referência fiscal acompanha toda linha que a tem, para conferência e
+     auditoria, sem interferir no valor. */
+  function comFiscal(integra, id) {
+    var rf = refFiscal(id);
+    if (rf === null) return integra;
+    var o = integra || { nome: null, gerencia: null, curva2027: null, observacoes: [] };
+    o.referenciaFiscal = rf;
+    o.referenciaFiscalData = FISCAL_DATA;
+    return o;
+  }
+  function ultimoRecursoFiscal(id) {
+    var rf = refFiscal(id);
+    if (rf === null) return { valor: null, fonte: "BASE" };
+    return { valor: rf, fonte: "BASE", fiscal: true,
+      integra: { nome: "Referência fiscal de " + FISCAL_DATA, gerencia: "Controladoria",
+        orcado2027: rf, curva2027: null,
+        referenciaFiscal: rf, referenciaFiscalData: FISCAL_DATA,
+        observacoes: ["Sem peça, sem série importada e sem Base para esta linha. "
+          + "O valor exibido é a referência aprovada em " + FISCAL_DATA + "."] } };
+  }
+
   function valorLinha(id, camada, INT) {
-    if (camada === "orcado2027" && Object.prototype.hasOwnProperty.call(DRE_FISCAL_APROVADO_20271123, Number(id))) {
-      var valorFiscal = DRE_FISCAL_APROVADO_20271123[Number(id)];
-      return {valor:valorFiscal,fonte:"PEÇA",integra:{nome:"Orçamento 2027 aprovado para apresentação",gerencia:"Controladoria",orcado2027:valorFiscal,curva2027:null,observacoes:["Referência aprovada em 23/11/2026. Conferir diferenças de subtotal antes de substituir por cálculo automático."]}};
+    /* Fotografia fiscal fora de Associações: comportamento preservado. */
+    if (camada === "orcado2027" && fiscalPrevalece(id)) {
+      var valorFiscal = refFiscal(id);
+      return { valor: valorFiscal, fonte: "PEÇA", fiscal: true,
+        integra: { nome: "Orçamento 2027 aprovado para apresentação", gerencia: "Controladoria",
+          orcado2027: valorFiscal, curva2027: null,
+          referenciaFiscal: valorFiscal, referenciaFiscalData: FISCAL_DATA,
+          observacoes: ["Referência aprovada em " + FISCAL_DATA
+            + ". Conferir diferenças de subtotal antes de substituir por cálculo automático."] } };
     }
+
     /* Deducoes editadas e confirmadas no banco: fonte exclusiva da rubrica 38. */
     if (Number(id) === 38 && camada === "orcado2027" && window.SOGIPA_DEDUCOES_2027 && window.SOGIPA_DEDUCOES_2027.valor() !== null) {
       var dv = window.SOGIPA_DEDUCOES_2027.valor();
@@ -30102,28 +30410,56 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
     if (Number(id) === 108 && camada === "orcado2027") {
       return { valor: 1373, fonte: "PEÇA", integra: {nome:"Contingências 2027", gerencia:"Controladoria", orcado2027:1373, curva2027:null, observacoes:["Valor anual informado; distribuição mensal pendente."]} };
     }
-    /* V57: orçamento 2027 oficialmente gravado na DRE tem prioridade
-       sobre projeção BASE e pontes locais desatualizadas. Não altera
-       qualquer peça, gravação, perfil ou série de 2026. */
-    if (camada === "orcado2027") {
-      var serieSalva = window.DB && window.DB.m27 && window.DB.m27[String(id)];
-      if (Array.isArray(serieSalva) && serieSalva.some(function(v){return v !== null && v !== undefined && isFinite(Number(v));})) {
-        var somaSalva = serieSalva.reduce(function(t,v){return t + (v === null || v === undefined ? 0 : Number(v));},0);
-        return {valor:somaSalva,fonte:"PEÇA",integra:{nome:"Orçamento 2027 confirmado",gerencia:"Controladoria",orcado2027:somaSalva,curva2027:serieSalva,observacoes:["Série gravada no Supabase"]}};
-      }
-    }
+
     INT = INT || integracoes();
     var i = INT[id];
+
+    /* ─── PRIORIDADE 1 · PEÇA COM VALOR SALVO E CONFIRMADO ─── */
     if (i) {
       var v = i[camada];
-      if (v !== undefined && v !== null) return { valor: v, fonte: "PEÇA", integra: i };
-      /* A peça existe mas ainda não tem esta camada: para o orçado,
-         o fallback continua respondendo; para previsto e realizado,
-         a ausência é a resposta correta. */
-      if (camada === "orcado2027") {
-        return { valor: M.prop27(id), fonte: "BASE", integra: i, semCamada: true };
+      if (v !== undefined && v !== null) {
+        /* O ano é a soma dos doze meses da MESMA fonte, nunca um segundo
+           cálculo — é o que impede o total anual de contradizer a curva. */
+        if (camada === "orcado2027" && temSerie(i.curva2027)) {
+          var sc = somaSerie(i.curva2027);
+          if (sc !== null) v = sc;
+        }
+        return { valor: v, fonte: "PEÇA", integra: comFiscal(i, id) };
       }
-      return { valor: null, fonte: "PEÇA", integra: i, semCamada: true };
+      /* ─── PRIORIDADE 2 · REFERÊNCIA IMPORTADA DA MESMA LINHA ───
+         A peça existe e ainda não recebeu lançamento. A referência
+         conciliada responde, marcada como importada — nunca como orçamento
+         salvo, e nunca como zero. O primeiro salvamento válido da peça
+         assume a linha sem que nada mais precise ser alterado. */
+      if (camada === "orcado2027") {
+        var imp = serieImportada(id);
+        if (imp) {
+          return { valor: somaSerie(imp), fonte: "PEÇA", importada: true,
+            integra: comFiscal({ nome: (i.nome || "") + " — referência importada",
+              gerencia: i.gerencia, natureza: i.natureza,
+              orcado2027: somaSerie(imp), curva2027: imp,
+              statusRotulo: "Referência importada · aguardando lançamento",
+              observacoes: ["Sem lançamento ativo na peça. Série importada da Base DRE; "
+                + "o primeiro salvamento válido da peça assume esta linha."] }, id) };
+        }
+        var pp = M.prop27(id);
+        if (pp !== null && pp !== undefined) {
+          return { valor: pp, fonte: "BASE", integra: comFiscal(i, id), semCamada: true };
+        }
+        return ultimoRecursoFiscal(id);
+      }
+      return { valor: null, fonte: "PEÇA", integra: comFiscal(i, id), semCamada: true };
+    }
+
+    /* Linha sem peça declarada: a referência importada ainda responde. */
+    if (camada === "orcado2027") {
+      var imp2 = serieImportada(id);
+      if (imp2) {
+        return { valor: somaSerie(imp2), fonte: "PEÇA", importada: true,
+          integra: comFiscal({ nome: "Orçamento 2027 importado", gerencia: "Controladoria",
+            orcado2027: somaSerie(imp2), curva2027: imp2,
+            observacoes: ["Série importada da Base DRE confirmada no Supabase."] }, id) };
+      }
     }
     var filhas = filhasDe(id);
     if (filhas.length) {
@@ -30135,10 +30471,19 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
         soma += r.valor;
         if (r.fonte === "PEÇA") temPeca = true; else temBase = true;
       });
-      if (!algum) return { valor: camada === "orcado2027" ? M.prop27(id) : null, fonte: "BASE" };
+      if (!algum) {
+        if (camada !== "orcado2027") return { valor: null, fonte: "BASE" };
+        var pm = M.prop27(id);
+        if (pm !== null && pm !== undefined) return { valor: pm, fonte: "BASE", integra: comFiscal(null, id) };
+        return ultimoRecursoFiscal(id);
+      }
       return { valor: soma, fonte: temPeca ? (temBase ? "MISTA" : "PEÇA") : "BASE" };
     }
-    if (camada === "orcado2027") return { valor: M.prop27(id), fonte: "BASE" };
+    if (camada === "orcado2027") {
+      var pb = M.prop27(id);
+      if (pb !== null && pb !== undefined) return { valor: pb, fonte: "BASE", integra: comFiscal(null, id) };
+      return ultimoRecursoFiscal(id);
+    }
     if (camada === "base2026") return { valor: M.base26(id), fonte: "BASE" };
     return { valor: null, fonte: "BASE" };
   }
@@ -30759,7 +31104,52 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
       "Uma linha nunca soma peça e base sobre a mesma parcela.");
   }
 
+  /* ─── V7 · FRESCOR SOB DEMANDA, SEM TEMPORIZADOR ───
+     Quando outro gestor autorizado grava uma peça, quem já está com a DRE
+     aberta precisa ver o número novo sem sair do sistema. A releitura
+     acontece quando alguém OLHA a DRE — não num intervalo recorrente.
+
+     O gatilho é ABRIR a DRE, não repintá-la. Uma tela é repintada muitas
+     vezes; abrir é uma transição, e é no momento de abrir que o gestor
+     espera ver o número do colega. Por isso a chave de contexto: mudou a
+     aba, é abertura e relê; repintura da mesma aba respeita um piso curto.
+
+     Quatro proteções, nesta ordem:
+       · rascunho em edição tem precedência absoluta e bloqueia a releitura,
+         para nenhuma digitação do gestor ser perdida;
+       · nunca duas consultas em voo;
+       · repintura da mesma aba respeita um piso de tempo;
+       · repinta somente se o número mudou — é o que impede a chamada de
+         realimentar a si mesma, porque a repintura chama este render. */
+  var FRESCOR = { emVoo: false, em: 0, onde: null, PISO: 8000 };
+  function contextoDRE() {
+    return [S.modulo, S.aba, S.dreAba || "anual", S.exercicio].join("|");
+  }
+  function frescorAssociacoes() {
+    var AS = window.ASSOCIACOES;
+    if (!AS || !AS.REPO || typeof AS.REPO.carregarBanco !== "function") return;
+    if (FRESCOR.emVoo) return;
+    var ctx = contextoDRE(), abriu = (ctx !== FRESCOR.onde);
+    FRESCOR.onde = ctx;
+    if (!abriu && Date.now() - FRESCOR.em < FRESCOR.PISO) return;
+    if (typeof AS.REPO.naoSalvasPecas === "function" && AS.REPO.naoSalvasPecas() > 0) return;
+    FRESCOR.emVoo = true;
+    FRESCOR.em = Date.now();
+    var antes = AS.totalGeral("o27");
+    var p;
+    try { p = AS.REPO.carregarBanco(); } catch (e) { FRESCOR.emVoo = false; return; }
+    if (!p || typeof p.then !== "function") { FRESCOR.emVoo = false; return; }
+    p.then(function () {
+      FRESCOR.emVoo = false;
+      if (AS.totalGeral("o27") === antes) return;   /* nada mudou: não repinta */
+      if (window.APP && typeof window.APP.render === "function") {
+        try { window.APP.render(); } catch (e) { }
+      }
+    })["catch"](function () { FRESCOR.emVoo = false; });
+  }
+
   function render() {
+    frescorAssociacoes();
     var t = D.totais("orcado2027");
     var aba = S.dreAba || "anual";
     /* A DRE tem fonte própria — a Base da Controladoria — e não depende de
