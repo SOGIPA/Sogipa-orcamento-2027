@@ -32809,7 +32809,15 @@ function context(){
  if(!op&&!rh&&!(state.modulo==='pessoal'&&g))return null;
  /* A fila aparece no contexto de solicitacoes. O RH tambem pode consultar
     o quadro transversal sem perder sua aba de trabalho. */
- var requests=state.pAba==='solicitacoes'||/solicita[cç][oõ]es/i.test(sub);
+ /* V4 · A fila individual pertence a UMA aba: a sub-aba "Solicitacoes" da
+    gerencia selecionada, identificada pelo id real da navegacao.
+    A versao anterior aceitava tambem o subtitulo por expressao regular, e
+    "Solicitacoes por Gerencia" — aba de acompanhamento consolidado do
+    Gerente Geral, id 'porgerencia' — casava com ela. Como paint() roda a
+    cada 2,5 s, a fila individual era inserida acima do consolidado alguns
+    segundos depois de a tela abrir. Nenhuma correspondencia textual e
+    usada aqui: so o id da aba decide. */
+ var requests=state.pAba==='solicitacoes';
  /* V34: regra global: fila visivel apenas na subaba Solicitacoes
     de cada gerencia, inclusive RH. Preserva RPCs, botoes e fluxo. */
  if(!requests)return null;
@@ -33126,7 +33134,15 @@ function ocultarVazioLegado(){
   alvo.style.display='none';
  });
 }
-function paint(){var c=context(),old=document.getElementById('sogipa-fila-unificada-v28');if(!c){if(old)old.remove();return;}
+function paint(){var c=context(),old=document.getElementById('sogipa-fila-unificada-v28');if(!c){
+ /* Fora da aba autorizada a peca nao deixa rastro. O modal de correcao
+    vive em document.body, fora de #main, e sobreviveria a troca de aba
+    flutuando sobre outra tela: ele sai junto. Uma gravacao em curso nao
+    e interrompida — ela ja esta no banco ou ja falhou, e a fila recarrega
+    ao voltar. */
+ if(old)old.remove();
+ var m=document.getElementById('fgModal');if(m){m.remove();EDIT.id=null;EDIT.msg=null;}
+ return;}
  var permitted=['rh','admin','gestor','gerente_geral'].includes(S.role);if(!permitted&&!S.err&&!S.ok){S.err='Aguardando identificacao do perfil autenticado';}
  /* V41: a fila contextual SEMPRE pertence a gerencia selecionada, inclusive para ADMIN/RH/GG. A consulta global via RPC e as filas institucionais permanecem intactas. */
  /* V42: IDs do menu PESSOAL sao locais (g1..g10), enquanto as solicitacoes
