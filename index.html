@@ -18761,9 +18761,29 @@ window.SOL_ACOES = function (cmd, render) {
     document.getElementById("trilha").innerHTML = trilha;
     document.getElementById("trilha").style.display = trilha ? "flex" : "none";
     /* RH V9: fila transversal dentro do renderizador CENTRAL, nao do submodulo. */
-    if (m.id === "pessoal" && S.pCC == null && (S.pAba === "solicitacoes" || S.pAba === "visao")) {
-      var gerRH = window.PESSOAL && window.PESSOAL.gerById ? window.PESSOAL.gerById(S.pGer) : null;
-      if (gerRH && (Number(gerRH.id) === 6 || /recursos humanos|^rh$/i.test(String(gerRH.nome||'')))) {
+    /* ══ V5 · ESTABILIDADE DA NAVEGAÇÃO ══
+       Componente de aba nasce COM a tela; nenhum deles se injeta nela
+       segundos depois. Numa unica passada, e na ordem certa:
+         1. a central operacional do RH — fila transversal, com os
+            desligamentos de todas as gerencias;
+         2. a fila da propria gerencia selecionada, em qualquer gerencia.
+       A decisao usa o id exato da aba e o id institucional da gerencia,
+       resolvido por tabela. Nenhuma expressao regular sobre titulos
+       decide onde algo e renderizado. */
+    var ID_INST = {'Gerência Geral':1,'Administrativa':2,'Operações':3,'Esportes':4,
+      'Manutenção':5,'RH':6,'TI':7,'Projetos e Obras':8,'Projetos e Planejamento':9,'Comunicação':10};
+    if (m.id === "pessoal" && S.pCC == null) {
+      var gerCtx = window.PESSOAL && window.PESSOAL.gerById ? window.PESSOAL.gerById(S.pGer) : null;
+      var idInst = gerCtx ? ID_INST[String(gerCtx.nome||'').trim()] : undefined;
+      if (S.pAba === "solicitacoes") {
+        /* lugar reservado e ja preenchido na mesma passada; se a peca ainda
+           nao estiver pronta, fica vazio e paint() o preenche sem mexer na
+           estrutura da pagina. */
+        html = '<div id="fila-gestor-slot">' +
+          ((typeof window.__SOGIPA_FILA_GESTOR_V28 === "function") ? window.__SOGIPA_FILA_GESTOR_V28() : '') +
+          '</div>' + html;
+      }
+      if (idInst === 6 && (S.pAba === "solicitacoes" || S.pAba === "visao")) {
         html = (typeof window.__SOGIPA_RH_FILA_V9 === "function" ? window.__SOGIPA_RH_FILA_V9() : '<section id="rh-fila-v9" style="padding:18px;margin-bottom:16px;border:1px solid #477bff;border-radius:12px">Fila do RH: iniciando consulta...</section>') + html;
       }
     }
@@ -31573,7 +31593,10 @@ function bloco(){
   var rep=hist.filter(function(x){return x.status==='sol_reprovada';}).length;
   var dev=hist.filter(function(x){return x.status==='sol_ajuste';}).length;
 
-  var out='<section id="gg-pa-fila-real" class="cx" style="margin:18px 0 24px">'+
+  /* V5 · lugar do aviso de pendencias, reservado no mesmo quadro da fila.
+     Antes ele era inserido depois, por cima, deslocando a tela. */
+  var out='<div id="gg-pa-aviso-decisao" role="status" class="cx" style="margin:8px 0"></div>'+
+    '<section id="gg-pa-fila-real" class="cx" style="margin:18px 0 24px">'+
     '<div class="cx-head"><div>'+
       '<h3 class="cx-title">Central de Decisões</h3>'+
       '<div class="cx-sub">Universo: solicitações do exercício 2027 autorizadas para este perfil pela consulta do banco. '+
@@ -31724,10 +31747,13 @@ function atualizarAvisos(){
     aba operacional. O elemento remanescente de execucoes anteriores e
     retirado do DOM para nao conviver com a nova leitura. */
  var ant=alvo.querySelector('#gg-pa-resumo-gerencias');if(ant)ant.remove();
- var h=alvo.querySelector('#gg-pa-aviso-decisao');if(h)h.remove();
- var aviso=document.createElement('div');aviso.id='gg-pa-aviso-decisao';aviso.setAttribute('role','status');aviso.className='cx';aviso.style.cssText='margin:8px 0';
+ /* V5 · ESTABILIDADE: o aviso nao e mais criado e inserido acima da fila
+    depois que a tela ja apareceu. O lugar dele e reservado por bloco(),
+    no mesmo quadro em que a Central de Decisoes e montada; aqui apenas
+    se preenche. Sem o lugar reservado, nada e inserido. */
+ var aviso=document.getElementById('gg-pa-aviso-decisao');
+ if(!aviso)return;
  aviso.innerHTML='<div class="cx-msg'+(fila.length?' is-warn':'')+'">'+(fila.length?'<strong>'+fila.length+' solicitação(ões) aguardando tua decisão.</strong> Os pedidos estão listados abaixo.':'<strong>Nenhuma solicitação aguardando tua decisão.</strong>')+'</div>';
- alvo.insertBefore(aviso,raiz);
  // Legacy summary uses a separate in-memory data source; hide its incorrect empty-state when Supabase has pending requests.
  ocultarVaziosLegados();
 }
@@ -32513,7 +32539,28 @@ R.abrir=abrir;R.buscar=buscar;setTimeout(buscar,1400);
 var Q={role:'',items:[],todos:[],state:'loading',error:'',loading:false,checking:false,last:0,lastAuth:0};
 function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function authorized(){return Q.role==='rh'||Q.role==='admin';}
-function paint(){var el=document.getElementById('rh-fila-v9');if(el)el.outerHTML=window.__SOGIPA_RH_FILA_V9();}
+/* V5 · a repintura da central do RH deixa de destruir o que o usuario esta
+   usando: se o HTML nao mudou, o DOM nao e tocado; se mudou, foco, cursor
+   e rolagem sao devolvidos depois da troca. */
+function paint(){
+ var el=document.getElementById('rh-fila-v9');if(!el)return;
+ var html=window.__SOGIPA_RH_FILA_V9();
+ if(el.outerHTML===html)return;
+ var a=document.activeElement,chave=null,val=null,ini=null,fim=null;
+ if(a&&el.contains(a)){
+  chave=a.id?('#'+a.id):(a.getAttribute('data-rh-f')?('[data-rh-f="'+a.getAttribute('data-rh-f')+'"]'):null);
+  if('value' in a)val=a.value;
+  try{ini=a.selectionStart;fim=a.selectionEnd;}catch(e){}
+ }
+ var doc=document.scrollingElement||document.documentElement,rol=doc.scrollTop;
+ el.outerHTML=html;
+ doc.scrollTop=rol;
+ if(chave){var n=document.querySelector(chave);if(n){try{
+  if(val!==null&&'value' in n)n.value=val;
+  n.focus({preventScroll:true});
+  if(ini!==null&&n.setSelectionRange)n.setSelectionRange(ini,fim);
+ }catch(e){}}}
+}
 function update(){if(!authorized()||Q.loading||!window.SB||typeof window.SB.rpc!=='function')return;Q.loading=true;Q.last=Date.now();
  window.SB.rpc('pa_2027_listar').then(function(r){if(r.error)throw r.error;if(!Array.isArray(r.data))throw Error('Resposta inesperada do Supabase');
  Q.todos=r.data.slice();/* mesma resposta, sem consulta nova: os indicadores
@@ -33134,15 +33181,74 @@ function ocultarVazioLegado(){
   alvo.style.display='none';
  });
 }
-function paint(){var c=context(),old=document.getElementById('sogipa-fila-unificada-v28');if(!c){
- /* Fora da aba autorizada a peca nao deixa rastro. O modal de correcao
-    vive em document.body, fora de #main, e sobreviveria a troca de aba
-    flutuando sobre outra tela: ele sai junto. Uma gravacao em curso nao
-    e interrompida — ela ja esta no banco ou ja falhou, e a fila recarrega
-    ao voltar. */
- if(old)old.remove();
- var m=document.getElementById('fgModal');if(m){m.remove();EDIT.id=null;EDIT.msg=null;}
- return;}
+/* ═══════════════════════════════════════════════════════════════════════
+   V5 · ESTABILIDADE DA NAVEGAÇÃO — ciclo de pintura da fila da gerência.
+
+   REGRA: este componente NÃO se insere no #main. Quem reserva o lugar
+   dele é o renderizador central, na mesma passada em que monta a tela.
+   Aqui só se preenche o lugar reservado. Com isso a estrutura da página
+   é final no primeiro quadro: nada entra 2,5 s depois empurrando o resto.
+
+   O que mudou em relação à V4:
+   · não há mais insertAdjacentHTML no #main;
+   · a troca do conteúdo preserva foco, cursor e rolagem;
+   · uma repintura idêntica não toca no DOM.
+   ═══════════════════════════════════════════════════════════════════════ */
+function guardarFoco(raiz){
+ var a=document.activeElement;
+ if(!a||!raiz||!raiz.contains(a))return null;
+ var chave=a.id?('#'+a.id):(a.getAttribute('data-fg-f')?('[data-fg-f="'+a.getAttribute('data-fg-f')+'"]'):null);
+ if(!chave)return null;
+ var g={chave:chave,valor:('value' in a)?a.value:null,ini:null,fim:null};
+ try{g.ini=a.selectionStart;g.fim=a.selectionEnd;}catch(e){}
+ return g;
+}
+function devolverFoco(g){
+ if(!g)return;
+ var el=document.querySelector(g.chave);if(!el)return;
+ try{
+  if(g.valor!==null&&'value' in el&&el.value!==g.valor)el.value=g.valor;
+  el.focus({preventScroll:true});
+  if(g.ini!==null&&el.setSelectionRange)el.setSelectionRange(g.ini,g.fim);
+ }catch(e){}
+}
+function paint(){
+ var c=context(),old=document.getElementById('sogipa-fila-unificada-v28');
+ if(!c){
+  /* Fora da aba autorizada a peça não deixa rastro. O modal de correção
+     vive em document.body, fora do #main, e sobreviveria à troca de aba
+     flutuando sobre outra tela: ele sai junto. Uma gravação em curso não
+     é interrompida — ela já está no banco ou já falhou, e a fila recarrega
+     ao voltar. */
+  if(old)old.remove();
+  var m=document.getElementById('fgModal');if(m){m.remove();EDIT.id=null;EDIT.msg=null;}
+  return;
+ }
+ var html=montarHTML(c);
+ if(old){
+  if(old.outerHTML===html)return;              /* nada mudou: não toca no DOM */
+  var foco=guardarFoco(old);
+  var rolagem=(document.scrollingElement||document.documentElement).scrollTop;
+  old.outerHTML=html;
+  (document.scrollingElement||document.documentElement).scrollTop=rolagem;
+  devolverFoco(foco);
+  return;
+ }
+ /* Sem elemento na tela: o lugar reservado pelo render central é o único
+    destino admitido. Se ele não existe, esta aba não é a desta peça e
+    nada é inserido — jamais no #main diretamente. */
+ var vaga=document.getElementById('fila-gestor-slot');
+ if(!vaga)return;
+ vaga.innerHTML=html;
+}
+/* Entrada única usada pelo renderizador central para montar a peça junto
+   com a tela, e por paint() para repintá-la. Devolve '' fora do contexto,
+   de modo que a decisão de onde renderizar tenha UMA fonte só. */
+window.__SOGIPA_FILA_GESTOR_V28=function(){
+ var c=context();
+ return c?montarHTML(c):'';
+};
+function montarHTML(c){
  var permitted=['rh','admin','gestor','gerente_geral'].includes(S.role);if(!permitted&&!S.err&&!S.ok){S.err='Aguardando identificacao do perfil autenticado';}
  /* V41: a fila contextual SEMPRE pertence a gerencia selecionada, inclusive para ADMIN/RH/GG. A consulta global via RPC e as filas institucionais permanecem intactas. */
  /* V42: IDs do menu PESSOAL sao locais (g1..g10), enquanto as solicitacoes
@@ -33209,10 +33315,11 @@ function paint(){var c=context(),old=document.getElementById('sogipa-fila-unific
   Object.keys(groups).sort().forEach(function(g){html+='<details style="padding:7px 0"><summary style="cursor:pointer">'+esc(g)+' — '+groups[g].length+' colaborador(es)</summary><div style="max-height:350px;overflow:auto"><table style="width:100%"><thead><tr><th style="text-align:left">Colaborador</th><th style="text-align:left">Cargo</th><th style="text-align:left">Matricula</th></tr></thead><tbody>';groups[g].forEach(function(d){html+='<tr><td>'+esc(d.funcionario||'')+'</td><td>'+esc(d.cargo||'')+'</td><td>'+esc(d.matricula||'')+'</td></tr>'});html+='</tbody></table></div></details>'});html+='</details>';
  }
  html+='</section>';
- /* Renderiza uma unica vez por mudanca, sem substituir o DOM em cada tick. */
- if(old){if(old.outerHTML!==html)old.outerHTML=html;}else c.main.insertAdjacentHTML('afterbegin',html);
+ /* V5: nada e inserido no #main aqui. Quem monta a peca junto com a tela
+    e o renderizador central; paint() apenas repinta o que ja existe. */
  /* Compartilha a lista com o modal existente, sem alterar os dados do banco. */
  if(window.PA_RETORNO){window.PA_RETORNO.itens=S.rows.filter(function(x){return x.status==='sol_retorno_gestor'}).map(function(x){var p=person(x);return Object.assign({},x,{dados:Object.assign({},x.dados,{colaboradorNome:p.nome||x.dados.colaboradorNome})})});window.PA_RETORNO.perfil={papel:S.role,gerencia_id:S.gid};window.PA_RETORNO.estado='pronto';}
+ return html;
 }
 function showAdminDetails(id){
  if(S.role!=='admin')return;
