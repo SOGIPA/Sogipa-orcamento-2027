@@ -32771,7 +32771,10 @@ window.addEventListener('focus',function(){if(authorized())update();else check()
 (function(){'use strict';
 /* V24: quadro de leitura persistente. Nenhum registro e alterado por este modulo. */
 var S={role:'',gid:null,rows:[],people:{},teamRows:[],ok:false,err:'',busy:false,last:0,attempt:0};
-var statuses=['sol_retorno_gestor','sol_aguardando_rh','sol_aprovada','sol_enviada'];
+/* V43: 'sol_ajuste' e a devolucao do Gerente Geral e estava ausente,
+   por isso as solicitacoes devolvidas nao chegavam ao gestor.
+   'sol_reprovada' entra para que a recusa definitiva tambem apareca. */
+var statuses=['sol_ajuste','sol_retorno_gestor','sol_aguardando_rh','sol_aprovada','sol_reprovada','sol_enviada'];
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function data(r){if(!r)throw Error('Resposta vazia');if(r.error||r.ok===false)throw Error((r.error&&r.error.message)||r.motivo||'Consulta recusada');return Object.prototype.hasOwnProperty.call(r,'dados')?r.dados:r.data}
 function arr(x){return Array.isArray(x)?x:(x?[x]:[])}
@@ -32781,7 +32784,11 @@ function load(){if(S.busy||!window.SB||typeof window.SB.rpc!=='function')return;
  var profile=arr(data(r[0]))[0];if(!profile||!profile.papel)throw Error('Perfil de Pessoal de Apoio indisponivel');
  var raw=data(r[1]);if(!Array.isArray(raw))throw Error('Resposta inesperada: a lista de solicitações não foi carregada');var rows=raw;S.role=String(profile.papel).trim().toLowerCase();S.gid=profile.gerencia_id;/* V31: perfil da sessão é a única fonte de autorização; não inferir pelo ADMIN. */
  if(!['rh','admin','gestor','gerente_geral'].includes(S.role))throw Error('Perfil sem acesso a esta fila');
- S.rows=rows.filter(function(x){return x&&x.dados&&x.dados.tipo==='desligamento'&&statuses.includes(x.status)});
+ /* V43: o filtro por tipo 'desligamento' escondia do gestor todas as
+    demais solicitacoes da propria gerencia, inclusive as devolvidas para
+    ajuste. O universo passa a ser o que pa_2027_listar ja autoriza para
+    este perfil, sem consulta nova e sem alteracao de permissao. */
+ S.rows=rows.filter(function(x){return x&&x.dados&&statuses.includes(x.status)});
  S.ok=true;S.err='';S.last=Date.now();
  /* A fonte oficial de nomes ja respeita a autorizacao do RH e de cada gestor. */
  return window.SB.rpc('pa_2027_rh_minha_equipe').then(function(v){
@@ -32810,6 +32817,315 @@ function context(){
 }
 function person(x){var d=x.dados||{},mat=norm(d.colaboradorId||d.matricula),a=S.people[mat]||{},fallback={};try{if(window.DESLIGAMENTO&&window.DESLIGAMENTO.identificarColaborador)fallback=window.DESLIGAMENTO.identificarColaborador(x)||{}}catch(e){}
  var name=a.nome||d.colaboradorNome||d.funcionario||d.nome||fallback.nome||'';if(/^nome n[aã]o localizado/i.test(name)||name===String(d.colaboradorId))name='';return {nome:name,matricula:a.matricula||d.matricula||d.colaboradorId||'',cargo:a.cargo||d.cargo||''};}
+/* ═══════════════════════════════════════════════════════════════════════
+   FILA DO GESTOR — apresentação e ciclo de correção.
+   S, load(), context(), paint(), o botão data-v23-refresh, o mapa de ids
+   institucionais, person() e o feed do window.PA_RETORNO permanecem como
+   estavam. Mudou: o conjunto de status consultado, a apresentação, e a
+   ação de corrigir e reenviar — que usa exclusivamente o mecanismo de
+   persistência existente, SBDATA.SOL.salvarPA, com o id original.
+   ═══════════════════════════════════════════════════════════════════════ */
+var FG={situacao:'',tipo:'',busca:''};
+var HIST={};                    /* id → {estado, itens, erro} · justificativa da devolução */
+var EDIT={id:null,busy:false,msg:null};
+
+/* sol_ajuste  = devolvida pelo Gerente Geral, bola com o gestor
+   sol_retorno_gestor = retorno do RH, bola com o gestor
+   Os dois estados são distintos no banco e seguem distintos aqui. */
+var COM_GESTOR=['sol_ajuste','sol_retorno_gestor'];
+function comGestor(s){return COM_GESTOR.indexOf(s)>=0;}
+var ROT={sol_ajuste:'Devolvida pelo Gerente Geral',
+ sol_retorno_gestor:'Retorno do RH para revisão',
+ sol_aguardando_rh:'Em análise no RH',
+ sol_enviada:'Aguardando decisão do Gerente Geral',
+ sol_aprovada:'Aprovada',
+ sol_reprovada:'Reprovada'};
+var CLS={sol_ajuste:'s-warn',sol_retorno_gestor:'s-warn',sol_aguardando_rh:'s-info',
+ sol_enviada:'s-info',sol_aprovada:'s-ok',sol_reprovada:'s-bad'};
+function rot(s){return ROT[s]||String(s||'Em andamento');}
+function cls(s){return CLS[s]||'s-info';}
+function tipoNome(t){var SO=window.SOLICITACOES;
+ if(SO&&Array.isArray(SO.TIPOS)){for(var i=0;i<SO.TIPOS.length;i++)if(SO.TIPOS[i].id===t)return SO.TIPOS[i].nome;}
+ return 'Solicitação de pessoal';}
+function dinh(v){var n=Number(v);if(v===null||v===undefined||v===''||!isFinite(n))return null;
+ var s='<span class="cx-nb">'+n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})+'</span>';
+ return (n>0&&n<=1)?s+' <span class="cx-selo s-conf">conferir</span>':s;}
+function quando(t){if(!t)return 'Não informada';
+ try{return new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}catch(e){return String(t);}}
+function par(l,v){return v===null||v===undefined||v===''?'':
+ '<div><div class="cx-d-l">'+esc(l)+'</div><div class="cx-d-v">'+v+'</div></div>';}
+
+/* ── justificativa da devolução: histórico oficial, pelo mecanismo existente ── */
+function pedirHistorico(id,forcar){
+ var h=HIST[id];
+ /* Um historico vazio nao e resposta final: a devolucao pode ter sido
+    registrada depois da consulta anterior. Pede de novo, no maximo a
+    cada 15 s, para nao repetir chamada a toa. */
+ if(h&&h.estado==='carregando')return;
+ /* trava dura: nem mesmo forcado pede duas vezes em menos de 3 s. */
+ if(h&&h.pedido&&Date.now()-h.pedido<3000)return;
+ if(h&&h.estado==='pronto'&&h.itens.length&&!forcar)return;
+ if(h&&h.quando&&Date.now()-h.quando<15000&&!forcar)return;
+ if(!window.SBDATA||!window.SBDATA.SOL||typeof window.SBDATA.SOL.historicoPA!=='function'){
+  HIST[id]={estado:'indisponivel',itens:[],erro:'Histórico indisponível nesta sessão.'};return;}
+ HIST[id]={estado:'carregando',itens:[],erro:'',pedido:Date.now()};
+ window.SBDATA.SOL.historicoPA(id).then(function(r){
+  HIST[id]=r&&r.ok?{estado:'pronto',itens:r.itens||[],erro:'',quando:Date.now(),pedido:Date.now()}
+                  :{estado:'erro',itens:[],erro:(r&&r.mensagem)||'Não foi possível carregar o histórico.',quando:Date.now(),pedido:Date.now()};
+  paint();
+  /* O histórico chega depois da tela. Se o modal desta solicitação estiver
+     aberto, ele também precisa ser repintado — senão a justificativa da
+     devolução nunca aparece para quem já abriu a correção. */
+  /* repinta sem pedir de novo: pedir aqui criaria um laco infinito de
+     requisicoes, porque o fim de modal() volta a pedir o historico. */
+  if(String(EDIT.id)===String(id)&&document.getElementById('fgModal'))modal(id,true);
+ }).catch(function(e){HIST[id]={estado:'erro',itens:[],erro:String(e&&e.message||e),quando:Date.now(),pedido:Date.now()};paint();
+  if(String(EDIT.id)===String(id)&&document.getElementById('fgModal'))modal(id,true);});
+}
+function textoDevolucao(x){
+ var h=HIST[x.id];
+ if(!h)return '<div class="cx-ajuda">Carregando a justificativa da devolução…</div>';
+ if(h.estado==='carregando')return '<div class="cx-ajuda">Carregando a justificativa da devolução…</div>';
+ if(h.estado!=='pronto')return '<div class="cx-ajuda">'+esc(h.erro||'Justificativa indisponível.')+' '+
+   'A solicitação e o histórico permanecem no banco.</div>';
+ /* o comentário mais recente de devolução, sem inventar campo */
+ var achado=null;
+ (h.itens||[]).forEach(function(it){
+  var st=String(it.status_novo||it.status||it.para||'');
+  var cm=it.comentario||it.observacao||it.justificativa||'';
+  if(comGestor(st)&&String(cm).trim())achado=it;
+ });
+ if(!achado)(h.itens||[]).forEach(function(it){
+  var cm=it.comentario||it.observacao||it.justificativa||'';
+  if(String(cm).trim())achado=it;});
+ if(!achado)return '<div class="cx-ajuda">O histórico consultado ainda não trouxe justificativa escrita para esta devolução. '+
+   'Isso não significa que ela não exista: pode ter sido registrada depois desta consulta.</div>';
+ var cm=achado.comentario||achado.observacao||achado.justificativa;
+ var quem=achado.autor_nome||achado.autor||achado.usuario||'';
+ return '<div class="cx-just"><span class="cx-just-l">Justificativa da devolução'+
+  (quem?' — '+esc(quem):'')+(achado.criada_em||achado.em?' · '+esc(quando(achado.criada_em||achado.em)):'')+
+  '</span>'+esc(cm)+'</div>';
+}
+
+/* ── campos que o gestor pode corrigir; o restante do registro é preservado ── */
+var CAMPOS=[
+ {k:'cargo',r:'Cargo atual',t:'texto'},
+ {k:'cargoNovo',r:'Cargo proposto',t:'texto'},
+ {k:'quantidade',r:'Quantidade de vagas',t:'inteiro'},
+ {k:'salario',r:'Salário atual (R$)',t:'moeda'},
+ {k:'salarioNovo',r:'Salário proposto (R$)',t:'moeda'},
+ {k:'adicionais',r:'Adicionais (R$)',t:'moeda'},
+ {k:'beneficios',r:'Benefícios (R$)',t:'moeda'},
+ {k:'mesInicio',r:'Competência prevista (mês 1 a 12)',t:'inteiro'},
+ {k:'justificativa',r:'Justificativa do gestor',t:'area'},
+ {k:'observacao',r:'Observações',t:'area'}
+];
+function numBR(v){
+ if(v===null||v===undefined)return null;
+ var s=String(v).trim();if(!s)return null;
+ s=s.replace(/\s|R\$/g,'');
+ if(s.indexOf(',')>=0)s=s.replace(/\./g,'').replace(',','.');
+ var n=Number(s);return isFinite(n)?n:undefined;   /* undefined = não numérico */
+}
+
+function modal(id,naoPedir){
+ var x=S.rows.filter(function(r){return String(r.id)===String(id);})[0];
+ if(!x){load();alert('A solicitação está sendo atualizada. Aguarde alguns segundos e clique novamente.');return;}
+ var d=x.dados||{},p=person(x);
+ var e=document.getElementById('fgModal');
+ if(!e){e=document.createElement('div');e.id='fgModal';document.body.appendChild(e);}
+ e.className='cx cx-ov';
+ var campos=CAMPOS.filter(function(c){return d[c.k]!==undefined&&d[c.k]!==null&&d[c.k]!=='';})
+   .concat(CAMPOS.filter(function(c){return (d[c.k]===undefined||d[c.k]===null||d[c.k]==='')&&
+     (c.k==='justificativa'||c.k==='observacao');}));
+ var vistos={},lista=[];
+ campos.forEach(function(c){if(!vistos[c.k]){vistos[c.k]=1;lista.push(c);}});
+ var html='<div class="cx-modal" role="dialog" aria-modal="true" aria-labelledby="fg-tit">'+
+  '<div class="cx-modal-head"><h3 class="cx-title" id="fg-tit">Corrigir e reenviar a solicitação</h3>'+
+   '<div class="cx-sub">'+esc(tipoNome(d.tipo))+(p.nome?' · '+esc(p.nome):'')+
+   ' · registro '+esc(String(x.id).slice(0,8))+'… · '+esc(rot(x.status))+
+   (x.versao!==undefined&&x.versao!==null?' · versão '+esc(x.versao):'')+'</div></div>'+
+  '<div class="cx-modal-body">'+
+   (EDIT.msg?'<div class="cx-msg'+(EDIT.msg.ok?'':' is-bad')+'">'+esc(EDIT.msg.texto)+'</div>':'')+
+   '<div class="cx-bloco"><div class="cx-bloco-t"><span class="cx-bloco-n">1</span>Por que voltou</div>'+
+    textoDevolucao(x)+'</div>'+
+   '<div class="cx-bloco"><div class="cx-bloco-t"><span class="cx-bloco-n">2</span>Correção</div>';
+ lista.forEach(function(c){
+  var v=d[c.k]===undefined||d[c.k]===null?'':d[c.k];
+  html+='<div class="cx-campo"><label for="fg-'+esc(c.k)+'">'+esc(c.r)+'</label>'+
+   (c.t==='area'
+     ? '<textarea id="fg-'+esc(c.k)+'" data-fg-campo="'+esc(c.k)+'" rows="3">'+esc(v)+'</textarea>'
+     : '<input id="fg-'+esc(c.k)+'" data-fg-campo="'+esc(c.k)+'" data-fg-tipo="'+esc(c.t)+'"'+
+       (c.t==='texto'?'':' inputmode="decimal"')+' value="'+esc(v)+'">')+'</div>';
+ });
+ html+='<div class="cx-ajuda">Os demais campos do pedido — tipo, colaborador, centro de custo e tudo o mais — '+
+   'são preservados exatamente como estão no banco. O reenvio atualiza este mesmo registro: '+
+   'o identificador, o histórico e as versões não mudam, e nenhuma solicitação nova é criada.</div></div>'+
+  '</div>'+
+  '<div class="cx-modal-foot">'+
+   '<button type="button" class="cx-btn is-pri" data-fg-acao="reenviar" data-fg-id="'+esc(x.id)+'"'+(EDIT.busy?' disabled':'')+'>Corrigir e reenviar ao Gerente Geral</button>'+
+   '<button type="button" class="cx-btn" data-fg-acao="guardar" data-fg-id="'+esc(x.id)+'"'+(EDIT.busy?' disabled':'')+'>Salvar correção sem enviar</button>'+
+   '<button type="button" class="cx-btn" data-fg-fechar="1">Fechar</button>'+
+  '</div></div>';
+ e.innerHTML=html;
+ if(!naoPedir)pedirHistorico(x.id,true);
+}
+function fechar(){var e=document.getElementById('fgModal');if(e)e.remove();EDIT.id=null;EDIT.msg=null;}
+
+/* Reenvio pelo mecanismo existente: mesmo id, dados mesclados sobre o
+   registro do banco, confirmação por releitura. Nenhuma RPC nova. */
+function enviar(id,enviarAgora){
+ if(EDIT.busy)return;
+ var x=S.rows.filter(function(r){return String(r.id)===String(id);})[0];
+ if(!x){EDIT.msg={ok:false,texto:'Registro não encontrado na última consulta. Atualize e tente de novo.'};modal(id);return;}
+ if(!window.SBDATA||!window.SBDATA.SOL||typeof window.SBDATA.SOL.salvarPA!=='function'){
+  EDIT.msg={ok:false,texto:'Conexão indisponível. Nada foi gravado e a correção permanece na tela.'};modal(id);return;}
+ var base=x.dados||{}, alterado={}, erro=null;
+ document.querySelectorAll('#fgModal [data-fg-campo]').forEach(function(el){
+  if(erro)return;
+  var k=el.getAttribute('data-fg-campo'), t=el.getAttribute('data-fg-tipo')||'area', v=el.value;
+  if(t==='texto'||t==='area'){alterado[k]=String(v);return;}
+  if(String(v).trim()===''){alterado[k]=null;return;}
+  var n=numBR(v);
+  if(n===undefined){erro='Valor inválido em “'+k+'”. Corrija antes de reenviar. Nada foi gravado.';return;}
+  alterado[k]=(t==='inteiro')?Math.round(n):n;
+ });
+ if(erro){EDIT.msg={ok:false,texto:erro};modal(id);return;}
+ if(enviarAgora&&!String(alterado.justificativa||base.justificativa||'').trim()){
+  EDIT.msg={ok:false,texto:'A justificativa do gestor é obrigatória para reenviar. Nada foi gravado.'};modal(id);return;}
+ /* MERGE sobre o registro do banco: campos desconhecidos preservados. */
+ var dados={};Object.keys(base).forEach(function(k){dados[k]=base[k];});
+ Object.keys(alterado).forEach(function(k){dados[k]=alterado[k];});
+ EDIT.busy=true;EDIT.msg={ok:true,texto:enviarAgora?'Reenviando ao Gerente Geral…':'Gravando a correção…'};modal(id);
+ window.SBDATA.SOL.salvarPA(String(x.id), Number(x.gerencia_id), dados, !!enviarAgora)
+  .then(function(res){
+   EDIT.busy=false;
+   if(!res||!res.ok||!res.confirmado){
+    EDIT.msg={ok:false,texto:(res&&res.mensagem)||'Falha ao confirmar a gravação. Nada foi alterado no banco e a correção permanece na tela.'};
+    modal(id);return;
+   }
+   /* o status vem da releitura, nunca de suposição */
+   var st=res.status||null;
+   EDIT.msg={ok:true,texto:(enviarAgora
+     ? 'Solicitação corrigida e reenviada. O banco confirmou a gravação'
+     : 'Correção gravada e confirmada no banco')+
+     (st?' e devolveu a situação “'+rot(st)+'”.':'.')+
+     (res.versao!==undefined&&res.versao!==null?' Versão '+res.versao+'.':'')};
+   S.last=0;load();
+   if(enviarAgora&&st&&!comGestor(st))setTimeout(fechar,2200); else modal(id);
+  })
+  .catch(function(err){
+   EDIT.busy=false;
+   EDIT.msg={ok:false,texto:'Erro ao gravar: '+String(err&&err.message||err)+'. Nada foi alterado no banco.'};
+   modal(id);
+  });
+}
+
+/* ── cartões ── */
+/* Cada situação continua usando EXATAMENTE o fluxo que já era dela:
+   · sol_ajuste          → correção e reenvio por pa_2027_salvar (novo caminho)
+   · sol_retorno_gestor  → data-v23-review, que abre o modal do PA_RETORNO e
+                           grava por pa_2027_gestor_revisar_rh, com a trava de
+                           identificação do colaborador. Intocado.
+   · admin               → data-v32-detail, que abre showAdminDetails. Intocado.
+   A condição do botão de retorno do RH é a mesma de antes, letra por letra. */
+function acoes(x){
+ var b=[];
+ if(x.status==='sol_ajuste'&&podeCorrigir(x))
+  b.push('<button type="button" class="cx-btn is-pri" data-fg-abrir="'+esc(x.id)+'">Corrigir e reenviar</button>');
+ if(S.role==='gestor'&&x.status==='sol_retorno_gestor'&&String(x.gerencia_id)===String(S.gid))
+  b.push('<button type="button" class="cx-btn is-pri" data-v23-review="'+esc(x.id)+'">Revisar retorno do RH</button>');
+ if(S.role==='admin')
+  b.push('<button type="button" class="cx-btn" data-v32-detail="'+esc(x.id)+'">Ver detalhes</button>');
+ return b.length?'<div class="cx-acoes">'+b.join('')+'</div>':'';
+}
+function cartao(x){
+ var d=x.dados||{},p=person(x),acao=comGestor(x.status)&&podeCorrigir(x);
+ /* realce apenas quando a bola esta de fato com quem olha a tela */
+ var dados=par('Tipo de movimentação',esc(tipoNome(d.tipo)))+
+  (p.matricula?par('Matrícula',esc(p.matricula)):'')+
+  (d.cargo?par('Cargo atual',esc(d.cargo)):'')+
+  (d.cargoNovo?par('Cargo proposto',esc(d.cargoNovo)):'')+
+  (d.quantidade?par('Vagas',esc(d.quantidade)):'')+
+  par('Salário atual',dinh(d.salario))+
+  par('Salário proposto',dinh(d.salarioNovo))+
+  par('Competência prevista',d.mesInicio?'Mês '+esc(d.mesInicio):null)+
+  par('Enviada em',esc(quando(x.criada_em)))+
+  (x.atualizada_em?par('Última atualização',esc(quando(x.atualizada_em))):'')+
+  (x.versao!==undefined&&x.versao!==null?par('Versão',esc(x.versao)):'');
+ if(comGestor(x.status))pedirHistorico(x.id);
+ return '<article class="cx-card'+(acao?' is-acao':'')+'">'+
+  '<div class="cx-card-top"><div>'+
+   '<div class="cx-tipo">'+esc(p.nome||tipoNome(d.tipo))+'</div>'+
+   '<div class="cx-onde">registro '+esc(String(x.id).slice(0,8))+'…</div></div>'+
+   '<span class="cx-selo '+cls(x.status)+'">'+esc(rot(x.status))+'</span></div>'+
+  '<div class="cx-dados">'+dados+'</div>'+
+  (comGestor(x.status)?textoDevolucao(x):'')+
+  (d.justificativa?'<div class="cx-just"><span class="cx-just-l">Justificativa enviada</span>'+esc(d.justificativa)+'</div>':'')+
+  acoes(x)+
+ '</article>';
+}
+/* Autorização conferida de novo no RPC ao salvar. Aqui só decide o botão. */
+function podeCorrigir(x){
+ if(['gestor','admin','gerente_geral'].indexOf(S.role)<0)return false;
+ if(S.role==='gestor')return String(x.gerencia_id)===String(S.gid);
+ return true;
+}
+function filtrar(l){
+ var q=String(FG.busca||'').trim().toLowerCase();
+ return l.filter(function(x){
+  var d=x.dados||{},p=person(x);
+  if(FG.situacao&&x.status!==FG.situacao)return false;
+  if(FG.tipo&&d.tipo!==FG.tipo)return false;
+  if(q){var a=[p.nome,p.matricula,d.cargo,d.cargoNovo,tipoNome(d.tipo)].filter(Boolean).join(' ').toLowerCase();
+        if(a.indexOf(q)<0)return false;}
+  return true;
+ });
+}
+function barra(uni,vis){
+ var sits=[],tps=[];
+ uni.forEach(function(x){if(sits.indexOf(x.status)<0)sits.push(x.status);
+  var t=(x.dados||{}).tipo;if(t&&tps.indexOf(t)<0)tps.push(t);});
+ var ativo=FG.situacao||FG.tipo||FG.busca;
+ return '<div class="cx-filtros">'+
+  '<select data-fg-f="situacao" aria-label="Filtrar por situação"><option value="">Todas as situações</option>'+
+   sits.map(function(s){return '<option value="'+esc(s)+'"'+(FG.situacao===s?' selected':'')+'>'+esc(rot(s))+'</option>';}).join('')+'</select>'+
+  '<select data-fg-f="tipo" aria-label="Filtrar por tipo"><option value="">Todos os tipos</option>'+
+   tps.map(function(t){return '<option value="'+esc(t)+'"'+(FG.tipo===t?' selected':'')+'>'+esc(tipoNome(t))+'</option>';}).join('')+'</select>'+
+  '<input data-fg-f="busca" type="search" placeholder="Buscar nome, matrícula ou cargo" value="'+esc(FG.busca)+'">'+
+  (ativo?'<button type="button" class="cx-limpar" data-fg-f-limpar="1">Limpar filtros</button>':'')+
+  '<div class="cx-conta">'+vis.length+' de '+uni.length+' solicitação(ões) exibida(s)'+
+   (ativo?' · filtro visual sobre os registros já carregados':'')+'</div></div>';
+}
+
+/* ── ITEM 8 · a afirmação contraditória do bloco legado ──
+   Mesmo critério de texto exato já usado na área do Gerente Geral. */
+var VAZIO_LEGADO=['Nenhuma solicitação registrada','Nenhuma solicitação registrada.',
+ 'Nenhuma solicitação registrada ·','Nenhuma solicitação registrada ·  ','Nenhuma solicitação registrada·'];
+function ocultarVazioLegado(){
+ var raiz=document.getElementById('main');if(!raiz)return;
+ /* O contador ao lado de "+ Nova solicitacao" descreve a LISTA LOCAL de
+    rascunhos, nao o banco. Lido logo abaixo dos cartoes reais, ele se le
+    como contradicao. Aqui o texto e trocado para dizer o que ele de fato
+    mede. Nenhum elemento e removido e a etiqueta PROTOTIPO e preservada. */
+ raiz.querySelectorAll('span.muted').forEach(function(s){
+  var n=s.firstChild;
+  if(!n||n.nodeType!==3)return;
+  if(!/^\s*Nenhuma solicita\u00e7\u00e3o registrada\s*(\u00b7\s*)?$/.test(n.data))return;
+  n.data=n.data.replace(/Nenhuma solicita\u00e7\u00e3o registrada/,'Nenhum rascunho local');
+ });
+ raiz.querySelectorAll('*').forEach(function(n){
+  if(n.children.length)return;
+  if(VAZIO_LEGADO.indexOf((n.textContent||'').trim())<0)return;
+  var alvo=n.closest('.vazio')||n.closest('.card')||n.closest('.empty');
+  /* Sem alvo proprio, oculta-se APENAS a folha. Subir para o elemento pai
+     derrubaria a linha que contem o botao + Nova solicitacao. */
+  if(!alvo){n.style.display='none';return;}
+  if(alvo===raiz)return;
+  if(alvo.closest('#sogipa-fila-unificada-v28')||alvo.closest('#rh-fila-v9'))return;
+  alvo.style.display='none';
+ });
+}
 function paint(){var c=context(),old=document.getElementById('sogipa-fila-unificada-v28');if(!c){if(old)old.remove();return;}
  var permitted=['rh','admin','gestor','gerente_geral'].includes(S.role);if(!permitted&&!S.err&&!S.ok){S.err='Aguardando identificacao do perfil autenticado';}
  /* V41: a fila contextual SEMPRE pertence a gerencia selecionada, inclusive para ADMIN/RH/GG. A consulta global via RPC e as filas institucionais permanecem intactas. */
@@ -32819,19 +33135,58 @@ function paint(){var c=context(),old=document.getElementById('sogipa-fila-unific
  var localG=window.APP&&window.APP.state&&window.PESSOAL&&window.PESSOAL.gerById?window.PESSOAL.gerById(window.APP.state.pGer):null;
  var institutionalIds={'Gerência Geral':1,'Administrativa':2,'Operações':3,'Esportes':4,'Manutenção':5,'RH':6,'TI':7,'Projetos e Obras':8,'Projetos e Planejamento':9,'Comunicação':10};
  var contextGid=localG&&Object.prototype.hasOwnProperty.call(institutionalIds,localG.nome)?institutionalIds[localG.nome]:null;
+ /* O universo é a própria resposta de pa_2027_listar já autorizada para o
+    perfil, restrita à gerência do contexto. Nenhuma consulta nova. */
  var rows=S.rows.filter(function(x){return contextGid!==null&&String(x.gerencia_id)===String(contextGid)});
- var pending=rows.filter(function(x){return x.status==='sol_retorno_gestor'}).length,waiting=rows.filter(function(x){return x.status==='sol_aguardando_rh'}).length;
- var html='<section id="sogipa-fila-unificada-v28" style="margin:0 0 20px;padding:18px;border:1px solid #5484f4;border-radius:12px;background:#1b2335;color:#f4f7ff">'+
- '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><strong>Solicita\u00e7\u00f5es de Pessoal de Apoio \u2014 acompanhamento</strong><button class="btn sm" type="button" data-v23-refresh>Atualizar solicita\u00e7\u00f5es</button></div>';
- if(!S.ok)html+='<p role="status">'+esc(S.err?'Consulta indispon\u00edvel: '+S.err:'Carregando solicita\u00e7\u00f5es do Supabase...')+'</p>';
- else {html+='<p style="margin:12px 0">Aguardando revis\u00e3o do gestor: <b>'+pending+'</b> \u00b7 Aguardando RH: <b>'+waiting+'</b> \u00b7 Total neste fluxo: <b>'+rows.length+'</b></p>';
- if(S.err)html+='<p role="status" style="color:#ffd49b">\u00daltima consulta: '+esc(S.err)+'. Exibindo \u00faltimos registros recebidos.</p>';
- if(!rows.length)html+='<p>Nenhuma solicita\u00e7\u00e3o de desligamento retornada para esta ger\u00eancia. Esta se\u00e7\u00e3o n\u00e3o representa solicita\u00e7\u00f5es gerais.</p>';
- else {html+='<div style="overflow:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th style="text-align:left">Colaborador</th><th style="text-align:left">Etapa</th><th style="text-align:left">Atualiza\u00e7\u00e3o</th><th>A\u00e7\u00e3o</th></tr></thead><tbody>';
- rows.forEach(function(x){var p=person(x),label={'sol_retorno_gestor':'Com gestor \u2014 retorno do RH','sol_aguardando_rh':'Aguardando RH','sol_aprovada':'Aprovada','sol_enviada':'Encaminhada'}[x.status]||x.status;
- var canAct=S.role==='gestor'&&x.status==='sol_retorno_gestor'&&String(x.gerencia_id)===String(S.gid); /* Autorização conferida novamente no RPC ao salvar. */
- html+='<tr><td style="padding:9px;border-top:1px solid #3b4960"><b>'+esc(p.nome||'Nome pendente de identifica\u00e7\u00e3o')+'</b><div style="font-size:12px">Matr\u00edcula: '+esc(p.matricula)+'</div></td><td style="padding:9px;border-top:1px solid #3b4960">'+esc(label)+'</td><td style="padding:9px;border-top:1px solid #3b4960">'+esc(x.atualizada_em?new Date(x.atualizada_em).toLocaleString('pt-BR'):'')+'</td><td style="padding:9px;border-top:1px solid #3b4960">'+(canAct?'<button class="btn sm pri" type="button" data-v23-review="'+esc(x.id)+'">Revisar</button>':(S.role==='admin'?'<button class="btn sm" type="button" data-v32-detail="'+esc(x.id)+'">Ver detalhes</button>':(!p.nome?'Identificacao pendente':'Acompanhar')))+'</td></tr>';
- });html+='</tbody></table></div>';}}
+ var devolvidas=rows.filter(function(x){return x.status==='sol_ajuste'}).length;
+ var retornoRH=rows.filter(function(x){return x.status==='sol_retorno_gestor'}).length;
+ var noRH=rows.filter(function(x){return x.status==='sol_aguardando_rh'}).length;
+ var noGG=rows.filter(function(x){return x.status==='sol_enviada'}).length;
+ var aprov=rows.filter(function(x){return x.status==='sol_aprovada'}).length;
+ var reprov=rows.filter(function(x){return x.status==='sol_reprovada'}).length;
+ var comigo=devolvidas+retornoRH;
+ var html='<section id="sogipa-fila-unificada-v28" class="cx" style="margin:0 0 20px">'+
+  '<div class="cx-head"><div><h3 class="cx-title">Solicitações de Pessoal de Apoio</h3>'+
+   '<div class="cx-sub">Registros desta gerência no banco, em todas as situações do fluxo. '+
+   'As solicitações devolvidas para ajuste aguardam a tua correção e o reenvio.</div></div>'+
+   '<button type="button" class="cx-btn" data-v23-refresh>Atualizar solicitações</button></div>';
+ if(!S.ok)html+='<p role="status" class="cx-msg'+(S.err?' is-bad':'')+'">'+
+   esc(S.err?'Consulta indisponível: '+S.err+'. Nenhuma solicitação foi apagada.':'Carregando solicitações do Supabase…')+'</p>';
+ else {
+  if(S.err)html+='<div role="status" class="cx-msg is-warn" style="margin-bottom:14px">Última consulta: '+esc(S.err)+'. Exibindo os últimos registros recebidos.</div>';
+  html+='<div class="cx-kpis">'+
+   '<div class="cx-kpi'+(comigo?' is-acao':'')+'"><div class="cx-kpi-n">'+comigo+'</div><div class="cx-kpi-l">Aguardando a tua revisão</div></div>'+
+   '<div class="cx-kpi is-warn"><div class="cx-kpi-n">'+devolvidas+'</div><div class="cx-kpi-l">Devolvidas pelo Gerente Geral</div></div>'+
+   '<div class="cx-kpi is-warn"><div class="cx-kpi-n">'+retornoRH+'</div><div class="cx-kpi-l">Retorno do RH</div></div>'+
+   '<div class="cx-kpi is-info"><div class="cx-kpi-n">'+noGG+'</div><div class="cx-kpi-l">Aguardando decisão do GG</div></div>'+
+   '<div class="cx-kpi is-info"><div class="cx-kpi-n">'+noRH+'</div><div class="cx-kpi-l">Em análise no RH</div></div>'+
+   '<div class="cx-kpi is-ok"><div class="cx-kpi-n">'+aprov+'</div><div class="cx-kpi-l">Aprovadas</div></div>'+
+   (reprov?'<div class="cx-kpi is-bad"><div class="cx-kpi-n">'+reprov+'</div><div class="cx-kpi-l">Reprovadas</div></div>':'')+
+   '<div class="cx-kpi is-tot"><div class="cx-kpi-n">'+rows.length+'</div><div class="cx-kpi-l">Total · cada pedido uma vez</div></div>'+
+  '</div>';
+  if(!rows.length)html+='<div class="cx-vazio">Nenhuma solicitação desta gerência no banco.</div>';
+  else {
+   var vis=filtrar(rows);
+   /* a bola com o gestor vem primeiro; depois o mais recente */
+   vis=vis.slice().sort(function(a,b){
+    var pa=comGestor(a.status)?0:1,pb=comGestor(b.status)?0:1;
+    if(pa!==pb)return pa-pb;
+    return String(b.atualizada_em||b.criada_em||'').localeCompare(String(a.atualizada_em||a.criada_em||''));
+   });
+   html+=barra(rows,vis);
+   if(!vis.length)html+='<div class="cx-vazio">Nenhuma solicitação corresponde aos filtros. Limpe os filtros para ver as '+rows.length+'.</div>';
+   else html+='<div class="cx-grid">'+vis.map(cartao).join('')+'</div>';
+   /* ITEM 8: o bloco legado desta aba anuncia "Nenhuma solicitação
+      registrada" a partir da lista local em memoria, que nasce vazia a
+      cada recarregamento. Enquanto houver registro real no banco, a
+      afirmacao contraditoria deixa de ser exibida. Nada e removido do
+      documento e nenhuma funcao e alterada. */
+   setTimeout(ocultarVazioLegado,0);
+   html+='<div class="cx-nota">'+rows.length+' solicitação(ões) desta gerência, cada uma contada uma única vez. '+
+    'Os indicadores acima são recortes do mesmo conjunto e não se somam. '+
+    'Corrigir e reenviar atualiza o registro existente: o identificador, o histórico e as versões são preservados.</div>';
+  }
+ }
  if(c.rh&&S.role==='rh'&&S.teamRows.length){
   var groups={};S.teamRows.forEach(function(r){var d=r.dados||{},g=d.gerencia||'Gerência não informada';(groups[g]||(groups[g]=[])).push(d);});
   html+='<details style="margin-top:15px;border-top:1px solid #44536a;padding-top:12px"><summary style="cursor:pointer;font-weight:700">Pessoal de Apoio de todas as gerências — consulta RH ('+S.teamRows.length+' registros)</summary><p style="font-size:12px;color:#becae1">Consulta somente leitura. Edicao permanece restrita aos processos autorizados do RH.</p>';
@@ -32875,6 +33230,43 @@ function showAdminDetails(id){
 }
 document.addEventListener('click',function(e){var b=e.target.closest('[data-v32-detail]');if(b){e.preventDefault();showAdminDetails(b.getAttribute('data-v32-detail'));return;}if(e.target.closest('[data-v32-close]')){e.preventDefault();var m=document.getElementById('sogipa-admin-detail-v32');if(m)m.remove();}},false);
 document.addEventListener('click',function(e){var b=e.target.closest('[data-v23-refresh]');if(b){e.preventDefault();S.last=0;load();return;}b=e.target.closest('[data-v23-review]');if(b){e.preventDefault();var id=b.getAttribute('data-v23-review');if(window.PA_RETORNO&&typeof window.PA_RETORNO.abrir==='function'){window.PA_RETORNO.abrir(id);}else{alert('A revisão ainda está carregando. Aguarde e tente novamente.');}}},false);
+/* Filtros visuais e ciclo de correção. Todos os ouvintes são delegados e
+   guardados pela presença da própria fila, para não interferir em nenhuma
+   outra tela do sistema. */
+document.addEventListener('change',function(e){
+ var t=e.target;if(!t||!t.closest)return;
+ var n=t.closest('[data-fg-f]');if(!n)return;
+ if(!document.getElementById('sogipa-fila-unificada-v28'))return;
+ e.stopImmediatePropagation();
+ FG[n.getAttribute('data-fg-f')]=t.value;paint();
+},true);
+document.addEventListener('input',function(e){
+ var t=e.target;if(!t||!t.closest)return;
+ if(!t.closest('[data-fg-f="busca"]'))return;
+ if(!document.getElementById('sogipa-fila-unificada-v28'))return;
+ FG.busca=t.value;
+ clearTimeout(window.__fgTimer);
+ window.__fgTimer=setTimeout(function(){
+  paint();
+  var c=document.querySelector('[data-fg-f="busca"]');
+  if(c){c.focus();try{c.setSelectionRange(c.value.length,c.value.length);}catch(err){}}
+ },220);
+},true);
+document.addEventListener('click',function(e){
+ var t=e.target;if(!t||!t.closest)return;
+ var b=t.closest('[data-fg-f-limpar]');
+ if(b){e.stopImmediatePropagation();FG={situacao:'',tipo:'',busca:''};paint();return;}
+ b=t.closest('[data-fg-abrir]');
+ if(b){e.stopImmediatePropagation();EDIT.id=b.getAttribute('data-fg-abrir');EDIT.msg=null;modal(EDIT.id);return;}
+ b=t.closest('[data-fg-fechar]');
+ if(b){e.stopImmediatePropagation();fechar();return;}
+ b=t.closest('[data-fg-acao]');
+ if(b){e.stopImmediatePropagation();
+  enviar(b.getAttribute('data-fg-id'), b.getAttribute('data-fg-acao')==='reenviar');return;}
+},true);
+document.addEventListener('keydown',function(e){
+ if(e.key==='Escape'&&!EDIT.busy&&document.getElementById('fgModal'))fechar();
+},true);
 setInterval(function(){paint();if(!S.busy&&(!S.last||Date.now()-S.last>20000)&&Date.now()-S.attempt>5000)load()},2500);
 window.addEventListener('focus',function(){load();paint()});document.addEventListener('visibilitychange',function(){if(!document.hidden)load()});setTimeout(load,1700);
 })();
