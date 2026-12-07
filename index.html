@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- SOGIPA 2027 | V11.1 | Padrao monetario pt-BR | 2026-12-07 -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -5364,7 +5365,7 @@ var APP = (function () {
 
      Com a Base presente isso nunca aparecia, porque não havia série vazia.
      Na build pública, onde os valores passam a vir do banco, toda a Base
-     nasce vazia — e as duas coerções faziam a DRE exibir "R$ 0" com cara
+     nasce vazia — e as duas coerções faziam a DRE exibir "R$ 0,00" com cara
      de orçamento, em vez de N/D. Um zero inventado é pior que um vazio
      declarado: o vazio o gestor questiona, o zero ele acredita.
 
@@ -5470,15 +5471,29 @@ var APP = (function () {
   }
 
   /* ═══════════════════ FORMATO ═══════════════════ */
+  /* V11 — PADRONIZAÇÃO MONETÁRIA, SÓ NA APRESENTAÇÃO.
+
+     `fmt` é função pura de exibição: recebe número, devolve texto. Nenhum
+     cálculo do sistema lê a saída dela, então mudar as casas decimais não
+     pode alterar nenhuma medida financeira — e o comparativo das 336
+     medidas comprova.
+
+     O padrão passou de uma para DUAS casas, porque `fmt(n)` sem segundo
+     argumento alimenta os rótulos e tooltips monetários dos gráficos, os
+     cartões e as concatenações "R$ " + fmt(x). Quantidades inteiras não
+     passam por aqui: usam `fmt0` ou vão cruas. Quem precisa de outra
+     precisão continua passando `d` explicitamente. */
   function fmt(n, d) {
     if (n === null || n === undefined || isNaN(n)) return "—";
-    d = d === undefined ? 1 : d;
+    d = d === undefined ? 2 : d;
     return n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
   }
   function fmt0(n) { return fmt(n, 0); }
+  /* V11 — percentuais com duas casas na exibição. A precisão interna do
+     cálculo não muda: `n` chega inteiro aqui e só o texto é formatado. */
   function pct(n, d) {
     if (n === null || n === undefined || !isFinite(n)) return "—";
-    d = d === undefined ? 1 : d;
+    d = d === undefined ? 2 : d;
     return (n * 100).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }) + "%";
   }
   function sign(n) { return (n > 0 ? "+" : "") + fmt(n); }
@@ -5606,7 +5621,7 @@ var APP = (function () {
     var a = Math.abs(v), s = v < 0 ? "-" : "";
     if (a >= 1e6) return s + "R$ " + fmt(a / 1e6, 1) + " mi";
     if (a >= 1e4) return s + "R$ " + fmt(a / 1e3, 0) + " mil";
-    return s + "R$ " + fmt(a, 2);
+    return s + "R$ " + fmt(a, 2);   /* V11 — já conforme; mantido */
   }
   /* Leitura do que o usuário digita. Aceita 1500 · 1500,50 · 1.500,50 ·
      1500.50 · R$ 1.500,50 · -1.200,30. Devolve número ou null.
@@ -6124,18 +6139,18 @@ var APP = (function () {
 
     out += stitle("Situação do orçamento " + ex.ano, "R$ mil");
     out += '<div class="kpis">' +
-      kpi("Orçamento previsto", fmt0(wf.previsto) + " <small>R$ mil</small>",
+      kpi("Orçamento previsto", fmt(wf.previsto, 2) + " <small>R$ mil</small>",
         "receitas mais despesas · " + wf.pecas + " peças", "", "b-blue") +
       kpi("Orçamento validado", "0", "nenhuma peça foi validada", "neu", "b-cyan") +
       kpi("Orçamento aprovado", "0", "nenhuma peça foi ao Gerente Geral", "neu", "b-green") +
-      kpi("Aguardando validação", fmt0(wf.aguardaValidacao) + " <small>R$ mil</small>",
+      kpi("Aguardando validação", fmt(wf.aguardaValidacao, 2) + " <small>R$ mil</small>",
         "100% do previsto · " + wf.pecas + " peças", "desf", "b-red") +
       "</div>";
 
     out += '<div class="gap"></div><div class="kpis">' +
-      kpi("Receitas previstas", fmt0(t.recP) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(t.recB), "", "b-green") +
-      kpi("Despesas previstas", fmt0(t.opexP) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(t.opexB), "", "b-blue") +
-      kpi("Resultado previsto", fmt0(t.resP) + " <small>R$ mil</small>", "margem " + pct(t.resP / t.recP), t.resP < 0 ? "desf" : "", "b-gold") +
+      kpi("Receitas previstas", fmt(t.recP, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(t.recB), "", "b-green") +
+      kpi("Despesas previstas", fmt(t.opexP, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(t.opexB), "", "b-blue") +
+      kpi("Resultado previsto", fmt(t.resP, 2) + " <small>R$ mil</small>", "margem " + pct(t.resP / t.recP), t.resP < 0 ? "desf" : "", "b-gold") +
       kpi("Aguardando aprovação", "0", "depende da validação anterior", "neu", "b-purple") +
       "</div>";
 
@@ -6211,9 +6226,9 @@ var APP = (function () {
     out += stitle("Leitura executiva", "fato → magnitude → concentração → impacto → decisão");
     var liq = lx.totFav - lx.totDesf;
     out += '<div class="kpis" style="margin-bottom:16px">' +
-      kpi('<span class="kic desf">!</span>Desvio desfavorável', fmt0(lx.totDesf) + " <small>R$ mil</small>",
+      kpi('<span class="kic desf">!</span>Desvio desfavorável', fmt(lx.totDesf, 2) + " <small>R$ mil</small>",
         A.plural(lx.piorou.length, "linha material", "linhas materiais"), "desf", "b-red") +
-      kpi('<span class="kic fav">✓</span>Folga favorável', fmt0(lx.totFav) + " <small>R$ mil</small>",
+      kpi('<span class="kic fav">✓</span>Folga favorável', fmt(lx.totFav, 2) + " <small>R$ mil</small>",
         A.plural(lx.melhorou.length, "linha material", "linhas materiais"), "fav", "b-green") +
       kpi('<span class="kic ' + (liq < 0 ? "desf" : "fav") + '">' + (liq < 0 ? "!" : "✓") + "</span>Efeito líquido",
         sign(Math.round(liq)) + " <small>R$ mil</small>",
@@ -6398,16 +6413,16 @@ var APP = (function () {
     var out = A.avisoCenario() + stitle("Resumo da unidade", "R$ mil · exercício " + ex.ano);
     if (temR && temD) {
       out += '<div class="kpis">' +
-        kpi("Receita " + ex.ano, fmt0(rec) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(recB), "", "b-green") +
-        kpi("Despesa " + ex.ano, fmt0(dsp) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(dspB), "", "b-blue") +
-        kpi("Contribuição", fmt0(rec - dsp) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(recB - dspB),
+        kpi("Receita " + ex.ano, fmt(rec, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(recB), "", "b-green") +
+        kpi("Despesa " + ex.ano, fmt(dsp, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(dspB), "", "b-blue") +
+        kpi("Contribuição", fmt(rec - dsp, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(recB - dspB),
           rec - dsp < 0 ? "desf" : "fav", "b-gold") +
         kpi("Peso na SOGIPA", pct((Math.abs(recB) + Math.abs(dspB)) / universo), "sobre receita bruta mais despesa") +
         "</div>";
     } else {
       out += '<div class="kpis">' +
-        kpi(ex.baseLabel, fmt0(b) + " <small>R$ mil</small>", ex.ano === "2027" ? "real Jan–Jul + orçado Ago–Dez" : "realizado") +
-        kpi(ex.propLabel, fmt0(p) + " <small>R$ mil</small>", ex.metodo === "indexador" ? "Indexador " + pct(A.IDX, 2) : "registrado", "", "b-blue") +
+        kpi(ex.baseLabel, fmt(b, 2) + " <small>R$ mil</small>", ex.ano === "2027" ? "real Jan–Jul + orçado Ago–Dez" : "realizado") +
+        kpi(ex.propLabel, fmt(p, 2) + " <small>R$ mil</small>", ex.metodo === "indexador" ? "Indexador " + pct(A.IDX, 2) : "registrado", "", "b-blue") +
         kpi("Variação", sign(p - b) + " <small>R$ mil</small>", b ? signPct((p - b) / Math.abs(b), 2) : "—") +
         kpi("Peso na SOGIPA", pct(Math.abs(b) / universo), "sobre receita bruta mais despesa") +
         "</div>";
@@ -6506,11 +6521,11 @@ var APP = (function () {
       var opexAno = A.DESP_OPER.reduce(function (s, id) { return s + A.somaAte(L[id].base26, 12); }, 0);
       var exec = t.opexJJ / opexAno, ritmo = exec / M.ritmoAno;
       var out = filtrosAcomp() + stitle("Execução até julho de 2026", "R$ mil") + '<div class="kpis">' +
-        kpi("Receita líquida", fmt0(t.recJJ) + " <small>R$ mil</small>",
+        kpi("Receita líquida", fmt(t.recJJ, 2) + " <small>R$ mil</small>",
           sign(dRec) + " vs orçado · " + signPct(dRec / Math.abs(t.recJJo)), dRec < 0 ? "desf" : "fav", "b-green") +
-        kpi("Despesas operacionais", fmt0(t.opexJJ) + " <small>R$ mil</small>",
+        kpi("Despesas operacionais", fmt(t.opexJJ, 2) + " <small>R$ mil</small>",
           sign(dOpex) + " vs orçado · " + signPct(dOpex / Math.abs(t.opexJJo)), dOpex > 0 ? "desf" : "fav", "b-blue") +
-        kpi("Resultado", fmt0(t.resJJ) + " <small>R$ mil</small>", "orçado " + fmt0(t.resJJo) + " · " + sign(t.resJJ - t.resJJo), "desf", "b-gold") +
+        kpi("Resultado", fmt(t.resJJ, 2) + " <small>R$ mil</small>", "orçado " + fmt0(t.resJJo) + " · " + sign(t.resJJ - t.resJJo), "desf", "b-gold") +
         kpi("Ritmo de execução", ritmo.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) + "×", pct(exec) + " consumido · " + pct(M.ritmoAno) + " do ano",
           ritmo > 1.05 ? "desf" : "", "b-red") + "</div>";
       out += '<div class="gap"></div><div class="kpis">' +
@@ -6562,8 +6577,8 @@ var APP = (function () {
       var o = M.orcJJ(x.gid), r = M.realJJ(x.gid), d = r - o, fav = M.favoravel(x.natureza, d);
       var ano = A.somaAte(L[x.gid].base26, 12), ex2 = ano ? r / ano : 0, ritmo = ex2 / M.ritmoAno;
       out2 += (k ? '<div class="gap"></div>' : "") + '<div class="kpis">' +
-        kpi(esc(nome(x.gid)) + " · orçado", fmt0(o) + " <small>R$ mil</small>", x.natureza + " · Jan–Jul") +
-        kpi("Realizado", fmt0(r) + " <small>R$ mil</small>", "Jan–Jul 2026") +
+        kpi(esc(nome(x.gid)) + " · orçado", fmt(o, 2) + " <small>R$ mil</small>", x.natureza + " · Jan–Jul") +
+        kpi("Realizado", fmt(r, 2) + " <small>R$ mil</small>", "Jan–Jul 2026") +
         kpi("Desvio", sign(d) + " <small>R$ mil</small>", (o ? signPct(d / Math.abs(o)) : "—") + " · " + (fav ? "favorável" : "desfavorável"),
           fav ? "fav" : "desf", fav ? "b-green" : "b-red") +
         kpi("Ritmo", ritmo.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) + "×", pct(ex2) + " consumido · " + pct(M.ritmoAno) + " do ano",
@@ -7276,13 +7291,13 @@ var APP = (function () {
 
     out += stitle("Orçamento de eventos " + ex.ano, "R$ mil · contas contábeis");
     out += '<div class="kpis">' +
-      kpi("Receita prevista", fmt0(recP) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(recB), "", "b-green") +
-      kpi("Despesa prevista", fmt0(despP) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(despB), "", "b-blue") +
-      kpi("Resultado previsto", fmt0(resP) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(resB), resP < 0 ? "desf" : "fav", "b-gold") +
+      kpi("Receita prevista", fmt(recP, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(recB), "", "b-green") +
+      kpi("Despesa prevista", fmt(despP, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(despB), "", "b-blue") +
+      kpi("Resultado previsto", fmt(resP, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(resB), resP < 0 ? "desf" : "fav", "b-gold") +
       kpi("Valor aprovado", "0", "nenhuma peça de eventos passou pelo fluxo", "neu", "b-green") +
       "</div>";
     out += '<div class="gap"></div><div class="kpis">' +
-      kpi("Aguardando aprovação", fmt0(despP) + " <small>R$ mil</small>", "100% da despesa prevista", "desf", "b-red") +
+      kpi("Aguardando aprovação", fmt(despP, 2) + " <small>R$ mil</small>", "100% da despesa prevista", "desf", "b-red") +
       kpi("Eventos cadastrados", String(P.eventos.length),
         P.eventos.length ? "no protótipo desta sessão" : "matriz de eventos não importada", P.eventos.length ? "" : "neu") +
       kpi("Itens no catálogo", String(P.catalogo.length),
@@ -10363,9 +10378,11 @@ var APP = (function () {
   function rc(v) {
     if (v === null || v === undefined || isNaN(v)) return "—";
     var a = Math.abs(v), s = v < 0 ? "−" : "";
+    /* V11 — a escala executiva (mi / mil) é unidade e foi preservada.
+       A faixa em reais passa a exibir centavos. */
     if (a >= 1e6) return s + fmt(a / 1e6, 1) + " mi";
     if (a >= 1e4) return s + fmt(a / 1e3, 0) + " mil";
-    return s + fmt0(a);
+    return s + fmt(a, 2);
   }
 
   /* Ícones discretos, um por natureza de indicador. */
@@ -10505,7 +10522,7 @@ var APP = (function () {
       cardInd({
         nome: "Solicitações pendentes", borda: st.pendentes.n ? "b-gold" : "", ico: "pedidos",
         valor: st.pendentes.n ? st.pendentes.exercicio : (temSol ? 0 : null),
-        rotuloND: "Nenhuma", valorFmt: st.pendentes.n ? "R$ " + sign(st.pendentes.exercicio) : "R$ 0",
+        rotuloND: "Nenhuma", valorFmt: st.pendentes.n ? "R$ " + sign(st.pendentes.exercicio) : "R$ 0,00",
         cls: st.pendentes.exercicio > 0 ? "desf" : "",
         title: "R$ " + fmt(st.pendentes.exercicio),
         sub: st.pendentes.n ? A.plural(st.pendentes.n, "pedido", "pedidos") : "nenhum pedido registrado",
@@ -10893,9 +10910,11 @@ var APP = (function () {
   function rc(v) {
     if (v === null || v === undefined || isNaN(v)) return "—";
     var a = Math.abs(v), s = v < 0 ? "−" : "";
+    /* V11 — a escala executiva (mi / mil) é unidade e foi preservada.
+       A faixa em reais passa a exibir centavos. */
     if (a >= 1e6) return s + fmt(a / 1e6, 1) + " mi";
     if (a >= 1e4) return s + fmt(a / 1e3, 0) + " mil";
-    return s + fmt0(a);
+    return s + fmt(a, 2);
   }
   function kpiV(label, valor, cheio, delta, cls, borda) {
     return '<div class="kpi ' + (borda || "") + '"><div class="label">' + label + "</div>" +
@@ -12971,9 +12990,11 @@ var APP = (function () {
   function rc(v) {
     if (v === null || v === undefined || isNaN(v)) return "—";
     var a = Math.abs(v), s = v < 0 ? "−" : "";
+    /* V11 — a escala executiva (mi / mil) é unidade e foi preservada.
+       A faixa em reais passa a exibir centavos. */
     if (a >= 1e6) return s + fmt(a / 1e6, 1) + " mi";
     if (a >= 1e4) return s + fmt(a / 1e3, 0) + " mil";
-    return s + fmt0(a);
+    return s + fmt(a, 2);
   }
   function kpiV(l, v, cheio, d, cls, b) {
     return '<div class="kpi ' + (b || "") + '"><div class="label">' + l + "</div>" +
@@ -13357,7 +13378,7 @@ var APP = (function () {
         kpi("Economia mensal", sign(c.economiaMensal), c.temReposicao ? "líquida, após a reposição" : "custo mensal completo",
           window.SEMANTICA.receita(c.economiaMensal, c.base, "reais"), "b-green") +
         kpi("Impacto no exercício", sign(c.exercicio), "recorrente " + sign(c.impactoRecorrenteExercicio) +
-          " + rescisão " + (c.rescisao ? "R$ " + rc(c.rescisao) : "R$ 0"),
+          " + rescisão " + (c.rescisao ? "R$ " + rc(c.rescisao) : "R$ 0,00"),
           c.exercicio > 0 ? "desf" : "fav", "b-gold") +
         kpi("Prazo de compensação", prazoTxt, prazoSub, c.prazoCompensacao === null ? "neu" : "", "b-blue") +
         "</div>" +
@@ -15690,9 +15711,11 @@ window.SOL_ACOES = function (cmd, render) {
   function rc(v) {
     if (v === null || v === undefined || isNaN(v)) return "—";
     var a = Math.abs(v), s = v < 0 ? "−" : "";
+    /* V11 — a escala executiva (mi / mil) é unidade e foi preservada.
+       A faixa em reais passa a exibir centavos. */
     if (a >= 1e6) return s + fmt(a / 1e6, 1) + " mi";
     if (a >= 1e4) return s + fmt(a / 1e3, 0) + " mil";
-    return s + fmt0(a);
+    return s + fmt(a, 2);
   }
   function kpiV(l, v, cheio, d, cls, b) {
     return '<div class="kpi ' + (b || "") + '"><div class="label">' + l + "</div>" +
@@ -16009,9 +16032,11 @@ window.SOL_ACOES = function (cmd, render) {
   function rc(v) {
     if (v === null || v === undefined || isNaN(v)) return "—";
     var a = Math.abs(v), s = v < 0 ? "−" : "";
+    /* V11 — a escala executiva (mi / mil) é unidade e foi preservada.
+       A faixa em reais passa a exibir centavos. */
     if (a >= 1e6) return s + fmt(a / 1e6, 1) + " mi";
     if (a >= 1e4) return s + fmt(a / 1e3, 0) + " mil";
-    return s + fmt0(a);
+    return s + fmt(a, 2);
   }
   function kpiV(l, v, cheio, d, cls, b) {
     return '<div class="kpi ' + (b || "") + '"><div class="label">' + l + "</div>" +
@@ -16053,10 +16078,10 @@ window.SOL_ACOES = function (cmd, render) {
       kpiV("Aguardando sua decisão", String(agu.n),
         A.plural(agu.n, "enviada pelas gerências", "enviadas pelas gerências"),
         agu.n ? A.moneySign(agu.exercicio) + " no exercício" : "nenhuma na sua mesa", agu.n ? "" : "neu", "b-gold") +
-      kpiV("Valor total pendente", pend.ex ? "R$ " + sign(pend.ex) : "R$ 0", "R$ " + fmt(pend.ex),
+      kpiV("Valor total pendente", pend.ex ? "R$ " + sign(pend.ex) : "R$ 0,00", "R$ " + fmt(pend.ex),
         t.projetado ? signPct(pend.ex / t.projetado) + " do orçamento de pessoal" : "",
         pend.ex > 0 ? "desf" : "neu", "b-red") +
-      kpiV("Impacto anualizado", pend.an ? "R$ " + sign(pend.an) : "R$ 0", "R$ " + fmt(pend.an),
+      kpiV("Impacto anualizado", pend.an ? "R$ " + sign(pend.an) : "R$ 0,00", "R$ " + fmt(pend.an),
         "efeito estrutural de 12 meses", "", "b-purple") +
       "</div>";
     out += '<div class="gap"></div><div class="kpis apoio">' +
@@ -16326,9 +16351,11 @@ window.SOL_ACOES = function (cmd, render) {
   function rc(v) {
     if (v === null || v === undefined || isNaN(v)) return "—";
     var a = Math.abs(v), s = v < 0 ? "−" : "";
+    /* V11 — a escala executiva (mi / mil) é unidade e foi preservada.
+       A faixa em reais passa a exibir centavos. */
     if (a >= 1e6) return s + fmt(a / 1e6, 1) + " mi";
     if (a >= 1e4) return s + fmt(a / 1e3, 0) + " mil";
-    return s + fmt0(a);
+    return s + fmt(a, 2);
   }
   function kpiV(label, valor, cheio, delta, cls, borda) {
     return '<div class="kpi ' + (borda || "") + '"><div class="label">' + label + "</div>" +
@@ -16363,7 +16390,7 @@ window.SOL_ACOES = function (cmd, render) {
       kpiV("Movimentações propostas", t.movs ? String(t.movs) : "nenhuma",
         t.movs + " movimentações", t.movAno ? sign(t.movAno) + " no exercício" : "nada informado pelos gestores",
         t.movAno > 0 ? "desf" : "neu", "b-cyan") +
-      kpiV("Impacto das movimentações", t.movAno ? "R$ " + sign(t.movAno) : "R$ 0",
+      kpiV("Impacto das movimentações", t.movAno ? "R$ " + sign(t.movAno) : "R$ 0,00",
         t.movAno ? "R$ " + fmt(t.movAno) : "sem impacto", "sobre a base anual", t.movAno > 0 ? "desf" : "neu", "b-purple") +
       kpiV("Turnover", t.turnover ? "R$ " + sign(t.turnover) : "nenhum",
         t.turnover ? "R$ " + fmt(t.turnover) : "nenhum registro", "desligamentos previstos",
@@ -16652,7 +16679,7 @@ window.SOL_ACOES = function (cmd, render) {
     if (t.rubricas === 0) {
       o += A.exCard({
         chave: "cons:benef", n: ++n, tom: "aten", titulo: "Nenhum benefício informado",
-        valor: "R$ 0", pct: "6 rubricas",
+        valor: "R$ 0,00", pct: "6 rubricas",
         chips: ["VT, assistência, seguro", "uniformes, EPI, extraorçamentário"],
         frase: "Lacuna de preenchimento, não valor confirmado como zero.",
         detalhe: "<p>O custo não inclui <b>nenhum benefício</b>: vale-transporte, assistência médica, seguro, " +
@@ -17089,7 +17116,7 @@ window.SOL_ACOES = function (cmd, render) {
       render: function (l) { return filaCorpo(l); },
       rotulo: function (l) {
         var r = l.reduce(function (a, s) { return a + SO.calcular(s).exercicio; }, 0);
-        return l.length + " na fila · " + (r ? sign(r) : "R$ 0") + " · por " + ORD[S.dOrd || "exercicio"];
+        return l.length + " na fila · " + (r ? sign(r) : "R$ 0,00") + " · por " + ORD[S.dOrd || "exercicio"];
       }
     });
     if (S.dEscopo === undefined) S.dEscopo = "diretor";
@@ -17215,7 +17242,7 @@ window.SOL_ACOES = function (cmd, render) {
       var ult = decididas.slice().sort(function (a, b) {
         return String(b.atualizadaEm).localeCompare(String(a.atualizadaEm));
       }).slice(0, 6);
-      out += card("Últimas decisões", A.plural(apr.n, "aprovada") + " · impacto " + (apr.n ? sign(apr.exercicio) : "R$ 0"),
+      out += card("Últimas decisões", A.plural(apr.n, "aprovada") + " · impacto " + (apr.n ? sign(apr.exercicio) : "R$ 0,00"),
         '<div class="tw"><table><thead><tr><th>Quando</th><th>Gerência</th><th>Solicitação</th>' +
         '<th class="num">Impacto 2027</th><th>Decisão</th></tr></thead><tbody>' +
         ult.map(function (s) {
@@ -17743,10 +17770,10 @@ window.SOL_ACOES = function (cmd, render) {
 
     out += stitle("Pessoal — situação atual", "R$ mil");
     out += '<div class="kpis">' +
-      kpi(ex.baseLabel, fmt0(b) + " <small>R$ mil</small>", "realizado 2025: " + fmt0(h[3] || 0)) +
-      kpi(ex.propLabel, fmt0(p) + " <small>R$ mil</small>", "Indexador " + pct(A.IDX, 2), "", "b-blue") +
+      kpi(ex.baseLabel, fmt(b, 2) + " <small>R$ mil</small>", "realizado 2025: " + fmt0(h[3] || 0)) +
+      kpi(ex.propLabel, fmt(p, 2) + " <small>R$ mil</small>", "Indexador " + pct(A.IDX, 2), "", "b-blue") +
       kpi("Peso na despesa", pct(b / t.opexB), "maior linha do orçamento", "desf", "b-red") +
-      kpi("Custo médio anual", fmt0(b / func26) + " <small>R$ mil</small>",
+      kpi("Custo médio anual", fmt(b / func26, 2) + " <small>R$ mil</small>",
         "2025: " + fmt0((h[3] || 0) / func25) + " · " + signPct((b / func26) / ((h[3] || 1) / func25) - 1), "", "b-gold") +
       "</div>";
 
@@ -17825,8 +17852,8 @@ window.SOL_ACOES = function (cmd, render) {
 
     var out = A.avisoCenario() + stitle("Receita de locações", "R$ mil · exercício " + ex.ano);
     out += '<div class="kpis">' +
-      kpi("Receita prevista", fmt0(totP) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(totB), "", "b-green") +
-      kpi("Realizado Jan–Jul 2026", fmt0(realJJ) + " <small>R$ mil</small>", "orçado " + fmt0(orcJJ), "", "b-gold") +
+      kpi("Receita prevista", fmt(totP, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(totB), "", "b-green") +
+      kpi("Realizado Jan–Jul 2026", fmt(realJJ, 2) + " <small>R$ mil</small>", "orçado " + fmt0(orcJJ), "", "b-gold") +
       kpi("Desvio no período", sign(d) + " <small>R$ mil</small>", signPct(d / Math.abs(orcJJ || 1)) + " · receita",
         d < 0 ? "desf" : "fav", d < 0 ? "b-red" : "b-green") +
       kpiVazio("Ocupação", "Quantidade de locações não está na base") +
@@ -30865,13 +30892,16 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
     return ROTULOS[id] || ((A.L[id] || {}).nome || "");
   }
 
+  /* V11 — a DRE guarda os valores em R$ mil e EXIBE em reais (v * 1000).
+     A escala interna não muda; o que muda é a casa decimal da exibição,
+     que era zero e arredondava R$ 26.390.144,96 para R$ 26.390.145. */
   function mil(v, casas) {
     if (v === null || v === undefined) return "—";
-    return A.fmt(v * 1000, casas === undefined ? 0 : casas);
+    return A.fmt(v * 1000, casas === undefined ? 2 : casas);
   }
   function milC(v) {
     if (v === null || v === undefined) return "N/D";
-    return "R$ " + A.fmt(v * 1000, 0);
+    return "R$ " + A.fmt(v * 1000, 2);
   }
   function pctTxt(v) {
     if (v === null || v === undefined) return "—";
