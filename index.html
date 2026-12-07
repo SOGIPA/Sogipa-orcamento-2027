@@ -30334,7 +30334,6 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
        4. projeção da Base
        5. referência fiscal de 23/11/2026, só como último recurso
      Ausência de informação responde null — nunca zero. */
-  var LINHAS_ASSOCIACOES = Object.freeze([6, 7, 8, 9, 10, 11, 12, 13, 14]);
   var FISCAL_DATA = "23/11/2026";
 
   function refFiscal(id) {
@@ -30342,10 +30341,33 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
     return Object.prototype.hasOwnProperty.call(DRE_FISCAL_APROVADO_20271123, n)
       ? DRE_FISCAL_APROVADO_20271123[n] : null;
   }
-  /* Onde a fotografia ainda manda na exibição: fora de Associações. */
-  function fiscalPrevalece(id) {
-    return refFiscal(id) !== null && LINHAS_ASSOCIACOES.indexOf(Number(id)) < 0;
-  }
+
+  /* ─── V9 · A REGRA DEIXA DE TER EXCEÇÃO ───
+
+     A V7 retirou as linhas 6 a 14 da prevalência da fotografia fiscal e
+     deixou 15 a 18 sob ela — contenção deliberada, porque não se altera
+     vínculo de outra área sem autorização. A autorização veio, e com ela
+     a regra geral: nenhuma conta totalizadora pode permanecer congelada
+     num valor histórico enquanto suas peças integrantes se atualizam.
+
+     `fiscalPrevalece` foi REMOVIDA. Não há mais lista de exceção, e não
+     há mais linha em que a fotografia decida o valor. Ela continua
+     inteira no arquivo e continua viajando em `referenciaFiscal` ao lado
+     de cada linha que a possui, para comparação e auditoria, e segue
+     respondendo como ÚLTIMO RECURSO — depois da peça, da série importada,
+     da soma das filhas e da Base.
+
+     Essa ordem é o que garante ausência de regressão: as três saídas
+     terminais de valorLinha já chamam ultimoRecursoFiscal(), de modo que
+     nenhuma linha que exibia número pode passar a exibir N/D. O que muda
+     é a PRECEDÊNCIA, não a disponibilidade.
+
+     Efeito medido, nas quatro linhas que estavam sob a fotografia:
+       15 VENDA DE SERVIÇOS  passa a somar as filhas 16 a 20
+       16 ESTACIONAMENTO     passa a responder pela peça, que já estava viva
+       17 ECONOMATOS         sem peça e sem Base: a fotografia responde,
+                             agora como último recurso, mesmo valor
+       18 LOCAÇÕES           idem, pelo mesmo caminho */
   function temSerie(s) {
     return Array.isArray(s) && s.some(function (v) {
       return v !== null && v !== undefined && isFinite(Number(v));
@@ -30377,6 +30399,18 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
     o.referenciaFiscalData = FISCAL_DATA;
     return o;
   }
+  /* V10 — a série importada da linha acompanha o valor vivo, para
+     comparação e auditoria, sem substituí-lo. Mesmo papel da fiscal. */
+  function comImportada(integra, id) {
+    var s = serieImportada(id);
+    if (!s) return integra;
+    var tot = somaSerie(s);
+    if (tot === null) return integra;
+    var o = integra || { nome: null, gerencia: null, curva2027: null, observacoes: [] };
+    o.referenciaImportada = tot;
+    o.curvaImportada = s;
+    return o;
+  }
   function ultimoRecursoFiscal(id) {
     var rf = refFiscal(id);
     if (rf === null) return { valor: null, fonte: "BASE" };
@@ -30389,16 +30423,8 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
   }
 
   function valorLinha(id, camada, INT) {
-    /* Fotografia fiscal fora de Associações: comportamento preservado. */
-    if (camada === "orcado2027" && fiscalPrevalece(id)) {
-      var valorFiscal = refFiscal(id);
-      return { valor: valorFiscal, fonte: "PEÇA", fiscal: true,
-        integra: { nome: "Orçamento 2027 aprovado para apresentação", gerencia: "Controladoria",
-          orcado2027: valorFiscal, curva2027: null,
-          referenciaFiscal: valorFiscal, referenciaFiscalData: FISCAL_DATA,
-          observacoes: ["Referência aprovada em " + FISCAL_DATA
-            + ". Conferir diferenças de subtotal antes de substituir por cálculo automático."] } };
-    }
+    /* V9: nenhuma linha entra mais pela fotografia. A cadeia abaixo decide,
+       e a fotografia responde no fim, se nada mais responder. */
 
     /* Deducoes editadas e confirmadas no banco: fonte exclusiva da rubrica 38. */
     if (Number(id) === 38 && camada === "orcado2027" && window.SOGIPA_DEDUCOES_2027 && window.SOGIPA_DEDUCOES_2027.valor() !== null) {
@@ -30413,8 +30439,40 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
 
     INT = INT || integracoes();
     var i = INT[id];
+    var filhas = filhasDe(id);
 
-    /* ─── PRIORIDADE 1 · PEÇA COM VALOR SALVO E CONFIRMADO ─── */
+    /* ═══ V10 · UMA ORDEM ÚNICA, SEM ANINHAMENTO ═══
+
+       A V9 consultava serieImportada() ANTES de filhasDe(), e
+       serieImportada() não distingue conta individual de conta
+       totalizadora. O efeito era o mesmo defeito da fotografia fiscal,
+       uma camada abaixo: a série histórica da própria linha-mãe
+       prevalecia sobre o cálculo vivo das filhas.
+
+       Medido na V9, com a Base que a auditoria confirmou:
+         linha 15  anual 3.854 (importada)  ×  filhas 3.819,001
+         linha  6  anual 26.258 (importada) ×  filhas 26.390,145
+       — e, nas duas, a própria curva mensal somava o valor das filhas.
+       O anual contradizia o mensal na mesma linha.
+
+       A ordem passa a ser uma só, igual para toda linha:
+
+         1. peça ou adaptador com valor confirmado
+         2. SOMA DAS FILHAS, quando a linha tem filhas e alguma responde
+         3. referência importada da Base DRE
+         4. projeção da Base
+         5. referência fiscal de 23/11/2026, último recurso
+
+       A referência importada da linha-mãe não desaparece: viaja em
+       `integra.referenciaImportada`, ao lado do valor vivo, para
+       comparação e auditoria — do mesmo modo que a fiscal.
+
+       Os adaptadores homologados continuam em (1): 44 Pessoal de Apoio e
+       58 Despesas Fixas de Operação têm filhas E adaptador, e o
+       adaptador segue respondendo primeiro. Só quando ele não responde é
+       que a soma das filhas assume. */
+
+    /* ─── 1 · PEÇA OU ADAPTADOR COM VALOR CONFIRMADO ─── */
     if (i) {
       var v = i[camada];
       if (v !== undefined && v !== null) {
@@ -30424,68 +30482,82 @@ Object.assign(ESP_MODALIDADES,{"basquete":{"id":"basquete","nome":"Basquete","ge
           var sc = somaSerie(i.curva2027);
           if (sc !== null) v = sc;
         }
-        return { valor: v, fonte: "PEÇA", integra: comFiscal(i, id) };
+        return { valor: v, fonte: "PEÇA", integra: comImportada(comFiscal(i, id), id) };
       }
-      /* ─── PRIORIDADE 2 · REFERÊNCIA IMPORTADA DA MESMA LINHA ───
-         A peça existe e ainda não recebeu lançamento. A referência
-         conciliada responde, marcada como importada — nunca como orçamento
-         salvo, e nunca como zero. O primeiro salvamento válido da peça
-         assume a linha sem que nada mais precise ser alterado. */
-      if (camada === "orcado2027") {
-        var imp = serieImportada(id);
-        if (imp) {
-          return { valor: somaSerie(imp), fonte: "PEÇA", importada: true,
-            integra: comFiscal({ nome: (i.nome || "") + " — referência importada",
-              gerencia: i.gerencia, natureza: i.natureza,
-              orcado2027: somaSerie(imp), curva2027: imp,
-              statusRotulo: "Referência importada · aguardando lançamento",
-              observacoes: ["Sem lançamento ativo na peça. Série importada da Base DRE; "
-                + "o primeiro salvamento válido da peça assume esta linha."] }, id) };
-        }
-        var pp = M.prop27(id);
-        if (pp !== null && pp !== undefined) {
-          return { valor: pp, fonte: "BASE", integra: comFiscal(i, id), semCamada: true };
-        }
-        return ultimoRecursoFiscal(id);
+      if (camada !== "orcado2027" && !filhas.length) {
+        return { valor: null, fonte: "PEÇA", integra: comFiscal(i, id), semCamada: true };
       }
-      return { valor: null, fonte: "PEÇA", integra: comFiscal(i, id), semCamada: true };
     }
 
-    /* Linha sem peça declarada: a referência importada ainda responde. */
-    if (camada === "orcado2027") {
-      var imp2 = serieImportada(id);
-      if (imp2) {
-        return { valor: somaSerie(imp2), fonte: "PEÇA", importada: true,
-          integra: comFiscal({ nome: "Orçamento 2027 importado", gerencia: "Controladoria",
-            orcado2027: somaSerie(imp2), curva2027: imp2,
-            observacoes: ["Série importada da Base DRE confirmada no Supabase."] }, id) };
-      }
-    }
-    var filhas = filhasDe(id);
+    /* ─── 2 · SOMA DAS FILHAS ───
+       Precede a referência importada: conta totalizadora responde pelo que
+       suas peças somam, nunca por um número histórico da própria conta. */
     if (filhas.length) {
-      var soma = 0, temPeca = false, temBase = false, algum = false;
+      var soma = 0, temPeca = false, temBase = false, responderam = 0;
       filhas.forEach(function (f) {
         var r = valorLinha(f[0], camada, INT);
-        if (r.valor === null || r.valor === undefined) return;
-        algum = true;
+        if (!r || r.valor === null || r.valor === undefined) return;
+        responderam++;
         soma += r.valor;
         if (r.fonte === "PEÇA") temPeca = true; else temBase = true;
       });
-      if (!algum) {
-        if (camada !== "orcado2027") return { valor: null, fonte: "BASE" };
-        var pm = M.prop27(id);
-        if (pm !== null && pm !== undefined) return { valor: pm, fonte: "BASE", integra: comFiscal(null, id) };
-        return ultimoRecursoFiscal(id);
+      if (responderam) {
+        var o = comImportada(comFiscal(null, id), id);
+        /* Subtotal incompleto não pode passar por definitivo: a condição
+           viaja marcada, para a tela poder dizê-lo. Ausência continua
+           ausência — nenhuma filha muda é contada como zero. */
+        var parcial = responderam < filhas.length;
+        /* O aviso não pode depender de a linha ter referência fiscal ou
+           importada: sem elas, comFiscal e comImportada devolvem null. */
+        if (parcial && !o) o = { nome: null, gerencia: null, curva2027: null, observacoes: [] };
+        if (parcial) {
+          o.observacoes = (o.observacoes || []).concat(
+            ["Subtotal parcial: " + responderam + " de " + filhas.length
+             + " contas integrantes responderam. As demais aparecem como N/D "
+             + "e não entram na soma."]);
+        }
+        return { valor: soma, fonte: temPeca ? (temBase ? "MISTA" : "PEÇA") : "BASE",
+          integra: o, somaDeFilhas: true,
+          filhasQueResponderam: responderam, filhasTotal: filhas.length,
+          parcial: parcial };
       }
-      return { valor: soma, fonte: temPeca ? (temBase ? "MISTA" : "PEÇA") : "BASE" };
+      /* Nenhuma filha respondeu. A linha segue pela cadeia abaixo. */
     }
-    if (camada === "orcado2027") {
-      var pb = M.prop27(id);
-      if (pb !== null && pb !== undefined) return { valor: pb, fonte: "BASE", integra: comFiscal(null, id) };
-      return ultimoRecursoFiscal(id);
+
+    if (camada !== "orcado2027") {
+      if (camada === "base2026") return { valor: M.base26(id), fonte: "BASE" };
+      return { valor: null, fonte: "BASE" };
     }
-    if (camada === "base2026") return { valor: M.base26(id), fonte: "BASE" };
-    return { valor: null, fonte: "BASE" };
+
+    /* ─── 3 · REFERÊNCIA IMPORTADA DA BASE DRE ───
+       Sem lançamento ativo e sem filha que responda, a série conciliada
+       responde — marcada como importada, nunca como orçamento salvo e
+       nunca como zero. O primeiro salvamento válido assume a linha. */
+    var imp = serieImportada(id);
+    if (imp) {
+      var base = i
+        ? { nome: (i.nome || "") + " — referência importada",
+            gerencia: i.gerencia, natureza: i.natureza,
+            statusRotulo: "Referência importada · aguardando lançamento",
+            observacoes: ["Sem lançamento ativo na peça. Série importada da Base DRE; "
+              + "o primeiro salvamento válido da peça assume esta linha."] }
+        : { nome: "Orçamento 2027 importado", gerencia: "Controladoria",
+            observacoes: ["Série importada da Base DRE confirmada no Supabase."] };
+      base.orcado2027 = somaSerie(imp);
+      base.curva2027 = imp;
+      return { valor: somaSerie(imp), fonte: "PEÇA", importada: true,
+        integra: comFiscal(base, id) };
+    }
+
+    /* ─── 4 · PROJEÇÃO DA BASE ─── */
+    var pb = M.prop27(id);
+    if (pb !== null && pb !== undefined) {
+      return { valor: pb, fonte: "BASE",
+        integra: comFiscal(i || null, id), semCamada: !!i };
+    }
+
+    /* ─── 5 · REFERÊNCIA FISCAL, ÚLTIMO RECURSO ─── */
+    return ultimoRecursoFiscal(id);
   }
 
   /* Referência do exercício anterior: a base 2026 da Controladoria,
