@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V14.1 ASSOCIACOES | V11.1 + V12.1 + importacao contabil set-out/2026 | destino constante no servidor | fonte dos valores: Supabase | 2026-12-08 -->
+<!-- SOGIPA 2027 | V14.2 ASSOCIACOES | V11.1 + V12.1 + importacao contabil set-out/2026 | leitura por chave+exercicio, gerencia conferida na linha | fonte dos valores: Supabase | 2026-12-08 -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -34570,7 +34570,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   });
 })();
 </script>
-<script id="importacao-contabil-v14-1">
+<script id="importacao-contabil-v14-2">
 /* ===== xlsx.js ===== */
 /* ═══════════════════════════════════════════════════════════════
    LEITOR DE .xlsx NATIVO DO NAVEGADOR — sem biblioteca externa.
@@ -35570,7 +35570,44 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   function AU() { return raiz.AUTH; }
   function r2(x) { return Math.round(x * 100) / 100; }
 
-  /* ─── Gerência: pedida ao banco, nunca presumida ─── */
+  /* ═══ GERÊNCIA — CORREÇÃO DA V14.2 ═══
+
+     O QUE ESTAVA ERRADO
+
+     A V14.1 resolvia o identificador da gerência por
+     `AUTH.gerencia("Associações")` ANTES de ler, e recusava a leitura
+     quando não obtinha número. A intenção era boa — não presumir
+     identificador — mas a fonte estava errada:
+
+       `AUTH.gerencias` é a lista de VÍNCULOS DO USUÁRIO, não um
+       catálogo de gerências.
+
+     O próprio painel diz isso. Em `AUTH.nivelGerencia` e
+     `AUTH.podeVerGerencia`, quando `acharGer()` devolve null há um
+     recuo explícito para `perfil.acesso_global_leitura` — ou seja, o
+     painel já sabe que alguém pode ver uma gerência SEM estar vinculado
+     a ela.
+
+     É exatamente o caso da Controladoria: Alexander Paim e Débora têm
+     leitura global e NÃO são vinculados à gerência 11. Para eles,
+     `AUTH.gerencia("Associações")` devolve null, e a V14.1 desistia
+     antes de tocar o banco — zero consultas, 0 de 96 meses-peça
+     confirmados, valores N/D. O documento estava gravado o tempo todo.
+
+     COMO FICA
+
+     O destino da integração é CONSTANTE (chave + exercício), não
+     depende de usuário nenhum, e a linha gravada já carrega o seu
+     `gerencia_id`. Então a gerência deixa de ser PRÉ-CONDIÇÃO e passa a
+     ser CONFERÊNCIA sobre o que o banco devolveu — que era o propósito
+     real de "não presumir": conferir o que o banco diz, não exigir que
+     a lista de permissões do usuário forneça o número.
+
+     É também o padrão que já funciona em produção: o módulo de Deduções
+     da Receita lê `orcamento_matrizes` filtrando apenas por `chave`.
+
+     `gerencia()` continua existindo, agora só informativa: ninguém
+     bloqueia leitura nem gravação com ela. */
   function gerencia() {
     var au = AU();
     var g = null;
@@ -35579,12 +35616,30 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     }
     var id = g && (g.id !== undefined && g.id !== null) ? Number(g.id) : null;
     if (id === null) {
-      return { id: null, origem: "indisponivel", confere: null,
-        motivo: "O banco não informou o identificador da gerência de Associações. " +
-                "A leitura não prossegue com identificador presumido." };
+      return { id: null, origem: "sem-vinculo", confere: null, bloqueia: false,
+        referencia: REFERENCIA.gerencia_id,
+        motivo: "Esta sessão não tem vínculo explícito com a gerência de Associações. " +
+                "Isso não impede a leitura: o destino é constante e a gerência é " +
+                "conferida na própria linha do banco." };
     }
-    return { id: id, origem: "banco", confere: id === REFERENCIA.gerencia_id,
-      referencia: REFERENCIA.gerencia_id };
+    return { id: id, origem: "vinculo", confere: id === REFERENCIA.gerencia_id,
+      bloqueia: false, referencia: REFERENCIA.gerencia_id };
+  }
+
+  /* Confere o `gerencia_id` da linha lida contra a referência auditada.
+     Divergência é SINALIZADA, não aceita em silêncio — e também não
+     descarta o documento, porque a chave é o que identifica o destino. */
+  function conferirGerenciaDaLinha(linha) {
+    if (!linha) return { conferida: false, id: null, confere: null };
+    var id = (linha.gerencia_id === undefined || linha.gerencia_id === null)
+      ? null : Number(linha.gerencia_id);
+    return { conferida: true, id: id, referencia: REFERENCIA.gerencia_id,
+      confere: id === REFERENCIA.gerencia_id,
+      aviso: (id !== null && id !== REFERENCIA.gerencia_id)
+        ? "A linha de " + CHAVE + " está gravada com gerencia_id " + id +
+          ", e a referência auditada é " + REFERENCIA.gerencia_id +
+          ". Os valores foram carregados, mas a divergência precisa ser conferida."
+        : null };
   }
 
   /* ═══ SONDA DO CONTRATO ═══
@@ -35687,22 +35742,55 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
      alcançar a linha de outra gerência. */
   function ler() {
     var sb = SB();
-    if (!sb) return Promise.resolve({ ok: false, motivo: "sem-conexao", doc: null });
-    var g = gerencia();
-    if (g.id === null) {
-      return Promise.resolve({ ok: false, motivo: "sem-gerencia", semGerencia: true,
-        detalhe: g.motivo, doc: null });
-    }
-    return sb.from(TABELA).select("id,dados")
-      .eq("chave", CHAVE).eq("exercicio_id", REFERENCIA.exercicio_id).eq("gerencia_id", g.id)
-      .limit(1)
+    if (!sb) return Promise.resolve({ ok: false, motivo: "sem-conexao",
+      detalhe: "O cliente do banco (window.SB) não está disponível.", doc: null });
+
+    /* Filtra só pelo que é CONSTANTE da integração. `gerencia_id` não
+       entra no filtro: vem na resposta e é conferido depois. Traz até
+       cinco linhas para poder detectar e relatar ambiguidade em vez de
+       escolher uma no escuro com limit(1). */
+    return sb.from(TABELA).select("id,gerencia_id,exercicio_id,dados")
+      .eq("chave", CHAVE).eq("exercicio_id", REFERENCIA.exercicio_id)
+      .limit(5)
       .then(function (r) {
-        if (r && r.error) return { ok: false, motivo: "erro-banco", erro: String(r.error.message || ""), doc: null };
-        var linha = r && r.data && r.data[0] ? r.data[0] : null;
-        if (!linha) return { ok: true, doc: null, id: null, ausente: true, gerencia: g };
-        return { ok: true, doc: linha.dados || null, id: linha.id, ausente: false, gerencia: g };
+        if (r && r.error) {
+          return { ok: false, motivo: "erro-banco",
+            erro: String(r.error.message || ""), codigo: r.error.code || null,
+            doc: null,
+            detalhe: "A consulta a " + TABELA + " falhou. Se o código for de " +
+                     "permissão, falta política de leitura para a chave contábil." };
+        }
+        var linhas = (r && r.data) || [];
+        if (!linhas.length) {
+          /* ⚠️ Distinguir as duas causas possíveis importa: ou a linha
+             não existe, ou existe e a leitura não a alcança. Daqui não
+             se pode separar as duas — e dizer isso é mais útil que
+             escolher uma. */
+          return { ok: true, doc: null, id: null, ausente: true,
+            gerencia: gerencia(), gerenciaDaLinha: null,
+            detalhe: "A consulta não devolveu linha para " + CHAVE +
+                     " com exercicio_id " + REFERENCIA.exercicio_id + ". " +
+                     "Ou a linha não existe no banco, ou existe e a política de " +
+                     "leitura desta sessão não a alcança." };
+        }
+        /* Mais de uma linha: prefere a da gerência auditada e relata. */
+        var escolhida = linhas[0], ambigua = null, i;
+        if (linhas.length > 1) {
+          for (i = 0; i < linhas.length; i++) {
+            if (Number(linhas[i].gerencia_id) === REFERENCIA.gerencia_id) { escolhida = linhas[i]; break; }
+          }
+          ambigua = "A chave " + CHAVE + " devolveu " + linhas.length +
+            " linhas (gerencia_id " +
+            linhas.map(function (x) { return x.gerencia_id; }).join(", ") +
+            "). Foi usada a da gerência auditada (" + REFERENCIA.gerencia_id + ").";
+        }
+        var cg = conferirGerenciaDaLinha(escolhida);
+        return { ok: true, doc: escolhida.dados || null, id: escolhida.id,
+          ausente: false, gerencia: gerencia(), gerenciaDaLinha: cg,
+          ambigua: ambigua, avisos: [cg.aviso, ambigua].filter(Boolean) };
       })["catch"](function (e) {
-        return { ok: false, motivo: "rede", erro: String(e && e.message || e), doc: null };
+        return { ok: false, motivo: "rede", erro: String(e && e.message || e), doc: null,
+          detalhe: "Não foi possível falar com o banco." };
       });
   }
 
@@ -35756,9 +35844,10 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
         motivo: AUTORIZACAO.motivo || "Importação não autorizada para este usuário." });
     }
     if (!sb) return Promise.resolve({ ok: false, motivo: "Sem conexão com o banco." });
-    var g = gerencia();
-    if (g.id === null) return Promise.resolve({ ok: false, motivo: g.motivo });
-
+    /* Nenhum portão de gerência aqui: o destino é constante DENTRO da
+       função do banco e não viaja como parâmetro. Exigir o vínculo do
+       usuário para gravar seria repetir o defeito que travou a leitura
+       na V14.1. Quem pode gravar é decidido pelo servidor. */
     var no = montarNo(conc, arq, quem);
 
     return ler().then(function (atual) {
@@ -35889,12 +35978,16 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   function carregarEProjetar() {
     var P = raiz.PONTE_CONTABIL_V14;
     return ler().then(function (r) {
-      if (!r.ok) return { ok: false, motivo: r.motivo, detalhe: r.erro || r.detalhe, projetado: false };
+      if (!r.ok) return { ok: false, motivo: r.motivo, detalhe: r.erro || r.detalhe,
+        codigo: r.codigo || null, projetado: false };
       if (!r.doc) return { ok: true, ausente: true, projetado: false,
-        motivo: "Nenhuma importação contábil gravada ainda. O painel mostra a matriz." };
+        detalhe: r.detalhe || null,
+        motivo: "Nenhuma importação contábil foi lida. O painel mostra a matriz." };
       var ap = P ? P.aplicar(r.doc, "banco_relido") : { ok: false, motivo: "Ponte indisponível." };
       return { ok: ap.ok, projetado: ap.ok, aplicacao: ap, id: r.id,
-        versao: r.doc.versao, competencias: ap.competencias || [] };
+        versao: r.doc.versao, competencias: ap.competencias || [],
+        gerenciaDaLinha: r.gerenciaDaLinha || null,
+        avisos: (r.avisos || []).concat(ap.ok ? [] : [ap.motivo]).filter(Boolean) };
     });
   }
 
@@ -35902,6 +35995,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     CHAVE: CHAVE, TABELA: TABELA, REFERENCIA: REFERENCIA, CONTRATO: CONTRATO,
     AUTORIZACAO: AUTORIZACAO,
     sondar: sondar, gerencia: gerencia, ler: ler, gravar: gravar, simular: simular,
+    conferirGerenciaDaLinha: conferirGerenciaDaLinha,
     montarNo: montarNo, conferir: conferir, carregarEProjetar: carregarEProjetar,
     podeImportar: podeImportar, podeConferir: podeConferir
   };
@@ -36040,27 +36134,38 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
 
      A projeção em si é idempotente (atribuição, não soma), de modo que
      mesmo uma segunda passagem não duplicaria nada. */
-  var cargaFeita = false, cargaEmCurso = false;
+  var cargaFeita = false, cargaEmCurso = false, tentativasCarga = 0;
+  var MAX_TENTATIVAS = 4;
   function garantirCarga() {
     if (cargaFeita || cargaEmCurso) return;
+    if (tentativasCarga >= MAX_TENTATIVAS) return;
     var au = raiz.AUTH;
     if (!au || !au.session || !au.perfil) return;
-    cargaEmCurso = true;
+    cargaEmCurso = true; tentativasCarga++;
     PE.carregarEProjetar().then(function (r) {
       cargaEmCurso = false;
       raiz.IMPORTACAO_CONTABIL_V14.cargaInicial = r;
-      /* Só tranca quando houve resposta do banco: ausência de documento
-         também é resposta, e não há por que insistir. */
+      /* Tranca quando houve resposta do banco. Ausência de linha também
+         é resposta — mas o número de tentativas é limitado para que uma
+         falha de rede não vire consulta a cada mudança do DOM. */
       if (r && (r.projetado || r.ausente)) {
         cargaFeita = true;
         if (r.projetado && raiz.APP && typeof raiz.APP.render === "function") {
           try { raiz.APP.render(); } catch (e) { /* render é cortesia */ }
         }
       }
-    })["catch"](function () { cargaEmCurso = false; });
+    })["catch"](function (e) {
+      cargaEmCurso = false;
+      raiz.IMPORTACAO_CONTABIL_V14.cargaInicial =
+        { ok: false, projetado: false, motivo: String(e && e.message || e) };
+    });
   }
   raiz.IMPORTACAO_CONTABIL_V14.garantirCarga = garantirCarga;
   raiz.IMPORTACAO_CONTABIL_V14.cargaFeita = function () { return cargaFeita; };
+  raiz.IMPORTACAO_CONTABIL_V14.tentativasCarga = function () { return tentativasCarga; };
+  raiz.IMPORTACAO_CONTABIL_V14.recarregar = function () {
+    cargaFeita = false; tentativasCarga = 0; garantirCarga();
+  };
 
   /* Só inicia depois de a sessão existir: sem sessão não há o que ler. */
   var tentativas = 0;
@@ -36183,6 +36288,20 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
         + esc(c.competenciasConfirmadas.map(I.compBonita).join(", ")) + "</b>.";
     }
     if (h && h.nota) s += "<br><span style=\"font-size:12px\">" + esc(h.nota) + "</span>";
+    /* ⚠️ Se a carga falhou, DIZER por quê. Mostrar 0 de 96 sem explicação
+       é o que escondeu a causa na V14.1: o painel desistia antes de
+       consultar o banco e a tela só mostrava N/D. */
+    var ci = I.cargaInicial;
+    if (ci && !ci.projetado) {
+      s += "</div></div>" + aviso(
+        "<b>Os valores oficiais não foram carregados do banco.</b> "
+        + esc(ci.motivo || "Motivo não informado.")
+        + (ci.detalhe ? "<br><span style=\"font-size:12px\">" + esc(ci.detalhe) + "</span>" : "")
+        + (ci.codigo ? "<br><span style=\"font-size:12px\">código do banco: <code>"
+            + esc(ci.codigo) + "</code></span>" : ""),
+        "erro");
+      return s;
+    }
     return s + "</div></div>";
   }
 
