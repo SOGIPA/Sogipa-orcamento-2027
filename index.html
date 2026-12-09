@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V14.2 ASSOCIACOES | V11.1 + V12.1 + importacao contabil set-out/2026 | leitura por chave+exercicio, gerencia conferida na linha | fonte dos valores: Supabase | 2026-12-08 -->
+<!-- SOGIPA 2027 | V14.3 ASSOCIACOES | V11.1 + V12.1 + importacao contabil set-out/2026 | apresentacao original restaurada | fonte dos valores: Supabase | 2026-12-09 -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -34570,7 +34570,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   });
 })();
 </script>
-<script id="importacao-contabil-v14-2">
+<script id="importacao-contabil-v14-3">
 /* ===== xlsx.js ===== */
 /* ═══════════════════════════════════════════════════════════════
    LEITOR DE .xlsx NATIVO DO NAVEGADOR — sem biblioteca externa.
@@ -36611,136 +36611,43 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
       barra.appendChild(b);
     }
     if (I.garantirCarga) I.garantirCarga();
-    var caixaMae = barra && barra.parentNode;
-    nota(caixaMae);
-    painelOficiais(caixaMae);
+    /* Limpeza: se uma versão anterior deixou os elementos no DOM, eles
+       saem. Não é componente novo — é remoção. */
+    limpar(barra && barra.parentNode);
   }
 
-  /* Nota de cobertura: texto, nenhum número alterado. Existe porque
-     apresentar um total anual de 2026 ao lado de um orçamento de doze
-     meses, sem dizer quantos meses de 2026 a contabilidade confirmou,
-     compara coberturas diferentes em silêncio. */
-  function nota(onde) {
-    if (!onde) return;
-    var velha = onde.querySelector("[data-imp14-cob]");
-    var c = I.cobertura(), h = I.horizonte();
-    var tot = c.confirmados + c.daMatriz + c.ausentes;
-    if (!tot) return;
-    var html = "<span>⚠️</span><div><b>Realizado 2026: " + c.confirmados
-      + " de " + tot + " meses-peça confirmados pela contabilidade.</b> "
-      + (c.confirmados
-          ? "Competências confirmadas: " + esc(c.competenciasConfirmadas.map(I.compBonita).join(", ")) + ". "
-          : "")
-      + c.daMatriz + " meses vêm da matriz de origem, cuja natureza — realizado, projeção ou "
-      + "referência — a matriz não declara."
-      + (h && h.lacunas && h.lacunas.length
-          ? " O acumulado da DRE continua em jan–jul: avançar exigiria "
-            + esc(h.lacunas.map(function (m) { return "0" + m + "/2026"; }).join(", ")) + "."
-          : "")
-      + "</div>";
-    if (velha) { if (velha.innerHTML !== html) velha.innerHTML = html; return; }
-    var d = document.createElement("div");
-    d.setAttribute("data-imp14-cob", "1");
-    d.className = "alert"; d.style.margin = "0 0 16px";
-    d.innerHTML = html;
-    onde.insertBefore(d, onde.firstChild);
+  /* Retira da tela qualquer resíduo da apresentação removida na V14.3. */
+  function limpar(onde) {
+    var raizes = [onde, document.getElementById("main"), document.body];
+    raizes.forEach(function (r) {
+      if (!r || !r.querySelectorAll) return;
+      var velhos = r.querySelectorAll("[data-imp14-cob],[data-imp141-of]"), i;
+      for (i = 0; i < velhos.length; i++) {
+        if (velhos[i].parentNode) velhos[i].parentNode.removeChild(velhos[i]);
+      }
+    });
   }
 
-  /* ═══ PAINEL DOS VALORES OFICIAIS IMPORTADOS ═══
+  /* ═══ V14.3 · A CAMADA DE APRESENTAÇÃO FOI REMOVIDA DAQUI ═══
 
-     O item 5 pede três coisas ao mesmo tempo:
-       · mostrar setembro e outubro na visão de Associações;
-       · identificar claramente a cobertura contábil;
-       · NÃO apresentar um acumulado parcial como se fosse o realizado
-         de janeiro a outubro.
+     A V14.1 e a V14.2 injetavam, nas telas orçamentárias de
+     Associações, uma tabela "Valores oficiais da Contabilidade" e dois
+     avisos — a soma das competências confirmadas e a cobertura de
+     meses-peça. Não foram pedidos, e por serem instalados pelo
+     observador do DOM reapareciam em TODA aba de Associações.
 
-     Por isso a soma das competências confirmadas aparece rotulada como
-     o que é — soma de competências — e nunca como acumulado do ano. A
-     lacuna de agosto é dita por extenso, e com ela a razão pela qual as
-     duas grandezas não podem ser somadas. */
-  function painelOficiais(onde) {
-    if (!onde) return;
-    var vo = I.valoresOficiais ? I.valoresOficiais() : null;
-    var velho = onde.querySelector("[data-imp141-of]");
-    if (!vo || !vo.competencias.length) {
-      if (velho && velho.parentNode) velho.parentNode.removeChild(velho);
-      return;
-    }
+     Foram removidos. O que some é EXIBIÇÃO, e só:
 
-    var h = '<div style="font-weight:600;margin-bottom:8px">'
-      + "Valores oficiais da Contabilidade · Realizado 2026</div>";
+       · `valoresOficiais()`, `cobertura()` e `horizonte()` continuam
+         existindo e respondendo — a tela da Importação Contábil os usa,
+         e eles seguem disponíveis para auditoria;
+       · `garantirCarga()` continua sendo chamada em Associações e na
+         DRE, de modo que a leitura e a projeção não mudam;
+       · arquivo, hash e procedência continuam gravados no documento e
+         visíveis na tela de importação, que é o lugar deles.
 
-    h += '<table style="font-size:13px"><thead><tr><th>Peça</th><th class="num">DRE</th>';
-    vo.competencias.forEach(function (c) {
-      h += '<th class="num">' + esc(I.compBonita(c.competencia)) + "</th>";
-    });
-    h += '<th class="num">Soma das confirmadas</th></tr></thead><tbody>';
-
-    var base = vo.competencias[0].contas;
-    base.forEach(function (b) {
-      h += "<tr><td>" + esc(b.nome) + '</td><td class="num">' + b.linhaDRE + "</td>";
-      var soma = 0, algum = false;
-      vo.competencias.forEach(function (c) {
-        var achou = null, k;
-        for (k = 0; k < c.contas.length; k++) {
-          if (c.contas[k].reduzido === b.reduzido) { achou = c.contas[k]; break; }
-        }
-        if (!achou || achou.valor === null) {
-          h += '<td class="num"><span class="muted">ausente</span></td>';
-          return;
-        }
-        soma += achou.valor; algum = true;
-        h += '<td class="num">' + din(achou.valor) + "</td>";
-      });
-      h += '<td class="num forte">'
-        + (algum ? din(soma) : '<span class="muted">N/D</span>') + "</td></tr>";
-    });
-
-    h += '<tr><td><b>Total de Associações</b></td><td class="num">6</td>';
-    vo.competencias.forEach(function (c) {
-      h += '<td class="num forte">' + din(c.total) + "</td>";
-    });
-    h += '<td class="num forte">' + din(vo.total) + "</td></tr>";
-    h += "</tbody></table>";
-
-    h += '<div style="margin-top:10px;font-size:12px;color:var(--neutro)">';
-    vo.competencias.forEach(function (c) {
-      h += "• " + esc(I.compBonita(c.competencia)) + ": "
-        + esc((c.arquivo && c.arquivo.nome) || "arquivo n/d")
-        + (c.arquivo && c.arquivo.sha256
-            ? " · sha256 <code>" + esc(String(c.arquivo.sha256).slice(0, 12)) + "…</code>"
-            : "")
-        + (c.porNome ? " · " + esc(c.porNome) : "")
-        + (c.ausentes && c.ausentes.length
-            ? " · conta(s) ausente(s): " + esc(c.ausentes.join(", ")) : "")
-        + "<br>";
-    });
-    h += "</div>";
-
-    /* ⚠️ A frase que impede ler a soma como acumulado do ano. */
-    var mr = (raiz.APP && raiz.APP.MES_REAL) || null;
-    h += '<div class="alert" style="margin:12px 0 0"><span>⚠️</span><div>'
-      + "<b>A soma acima é a soma de "
-      + (vo.competencias.length === 1 ? "uma competência"
-                                      : vo.competencias.length + " competências")
-      + " confirmadas pela contabilidade — não é o realizado acumulado do ano.</b> "
-      + "O acumulado contínuo da DRE permanece em <b>jan–"
-      + (mr === 7 ? "jul" : "mês " + mr) + "</b>, e continua identificado como tal."
-      + (vo.lacunas && vo.lacunas.length
-          ? " Entre esse acumulado e as competências confirmadas falta "
-            + esc(vo.lacunas.map(function (m) { return "0" + m + "/2026"; }).join(", "))
-            + ", que não veio nas planilhas recebidas — e é por isso que as duas "
-            + "grandezas não podem ser somadas."
-          : "")
-      + "</div></div>";
-
-    if (velho) { if (velho.innerHTML !== h) velho.innerHTML = h; return; }
-    var d = document.createElement("div");
-    d.setAttribute("data-imp141-of", "1");
-    d.className = "card"; d.style.margin = "0 0 16px";
-    d.innerHTML = h;
-    onde.insertBefore(d, onde.firstChild);
-  }
+     A importação abastece as estruturas que já existem. Não cria
+     estrutura de apresentação nenhuma. */
 
   var t;
   if (document.body) {
@@ -36749,7 +36656,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     instalar();
   }
   I.abrir = abrir; I.instalar = instalar; I.estadoTela = E;
-  I.painelOficiais = painelOficiais;
+  I.limparApresentacao = limpar;
 })(window);
 </script>
 </body></html>
