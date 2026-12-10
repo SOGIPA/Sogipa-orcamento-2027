@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V14.3 ASSOCIACOES | V11.1 + V12.1 + importacao contabil set-out/2026 | apresentacao original restaurada | fonte dos valores: Supabase | 2026-12-09 -->
+<!-- SOGIPA 2027 | V15.3 PESSOAL DE APOIO | V15.2 + fonte unica das vinculacoes consultada no banco com a tabela embutida como semente | o INDEX nao depende de SQL nao executado | linhas 45 a 48 derivadas da mesma origem da 44 | realizado 2026 integral na DRE | layout original preservado | MES_REAL = 7 -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -36657,6 +36657,3382 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   }
   I.abrir = abrir; I.instalar = instalar; I.estadoTela = E;
   I.limparApresentacao = limpar;
+})(window);
+</script>
+<script id="v153-pessoal-apoio-contabil">
+/* ===== v15_registro.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15 · REGISTRO CONTÁBIL REUTILIZÁVEL
+   código contábil → competência → matriz → linha da DRE
+
+   POR QUE UM REGISTRO, E NÃO UM MAPA FIXO
+
+   A V14 resolveu Associações com oito vínculos escritos à mão. Deu
+   certo porque eram oito. Os grupos que vêm a seguir — despesas
+   fixas, variáveis, manutenção, Projeto Criança, esportes, eventos,
+   marketing, financeiras e tributárias — são centenas de contas. Um
+   mapa por grupo viraria nove mapas divergentes.
+
+   Então o vínculo passa a ser DADO, não código: uma tabela de
+   famílias do plano de contas, cada uma apontando para uma linha da
+   DRE, e um resolvedor único que serve a todos os grupos.
+
+   TRÊS REGRAS QUE O REGISTRO NÃO NEGOCIA
+
+   1. CONTA DESCONHECIDA NÃO É CLASSIFICADA. Se o código não cai em
+      nenhuma família declarada, ele é RELATADO como não reconhecido.
+      Nunca é empurrado para "Outros" para fechar um total.
+
+   2. GRUPO DECLARADO NÃO É GRUPO ATIVO. Os oito grupos futuros estão
+      aqui pelo nome, para que a próxima rodada não reinvente a
+      estrutura. Nenhum deles importa nada enquanto `ativo` for falso.
+
+   3. A COMPETÊNCIA VEM DO CONTEÚDO. Da coluna de data de referência
+      da própria planilha, nunca do nome do arquivo.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  /* ═══ REGRA DE SINAL ═══
+
+     A planilha da contabilidade traz `Valor Realizado` e, em coluna
+     separada, `D/C`. Em conta de despesa, débito acresce e crédito
+     estorna.
+
+     O caso que obriga a regra a ser explícita: existem lançamentos
+     marcados CR cujo valor JÁ vem negativo na origem. Tratá-los por
+     "menos o valor" aplicaria o sinal duas vezes e transformaria um
+     estorno de R$ 4.213,30 em despesa de R$ 4.213,30 — erro de
+     R$ 8.426,60 numa conta só.
+
+     A regra que reconcilia as três competências disponíveis sem
+     resíduo é esta, e ela está escrita num lugar só:
+
+         débito  →  + valor
+         crédito →  − |valor|
+
+     Conferida contra os valores oficiais de ago, set e out/2026 nas
+     quatro linhas: 12 de 12 exatas, delta zero. */
+  function efetivo(dc, valor) {
+    var v = Number(valor);
+    if (!isFinite(v)) return null;
+    var d = String(dc || "").trim().toUpperCase();
+    if (d === "CR" || d === "C") return -Math.abs(v);
+    return v;
+  }
+
+  /* ═══ FAMÍLIAS DO PLANO DE CONTAS ═══
+
+     O prefixo é o que identifica a família. Conta nova dentro de uma
+     família já declarada é reconhecida sozinha, sem alterar código —
+     é isso que torna o registro reutilizável.
+
+     A alocação abaixo não é suposição: ela foi lida do próprio plano
+     de contas da SOGIPA, conta por conta, e reconciliada contra os
+     totais oficiais das quatro linhas da DRE. */
+  var FAMILIAS = [
+    { prefixo: "4.1.01.01", linhaDRE: 45, rotulo: "Salários",
+      nota: "Salários, horas extras, quinquênio, quebra de caixa e comissões." },
+    { prefixo: "4.1.01.02", linhaDRE: 46, rotulo: "Encargos sociais",
+      nota: "FGTS, PIS sobre folha, previdência social E AS PROVISÕES — 13º, "
+          + "férias e os encargos sobre elas. A contabilidade lança provisão em "
+          + "encargos, não em salários. Isso resolve um ponto cego registrado em "
+          + "auditoria anterior, que não sabia se 13º e 1/3 de férias caíam na "
+          + "linha 45, na 46 ou rateados." },
+    { prefixo: "4.1.01.03", linhaDRE: 47, rotulo: "Rescisões contratuais",
+      nota: "Conta única: 41017 RESCISOES." },
+    { prefixo: "4.1.01.04", linhaDRE: 48, rotulo: "Outros gastos com pessoal",
+      nota: "Assistência médica, programa de alimentação, vale-transporte, "
+          + "uniformes, EPIs, seguro de vida, estagiários e temporários, "
+          + "recrutamento e treinamento." }
+  ];
+
+  /* ═══ CATÁLOGO DAS CONTAS CONHECIDAS ═══
+
+     Serve de CONFERÊNCIA, não de filtro: a resolução é pela família.
+     Uma conta aqui ausente, mas dentro de uma família declarada, é
+     aceita e sinalizada como nova. Uma conta fora de toda família é
+     recusada e relatada.
+
+     As 23 contas abaixo são as que a contabilidade movimentou em
+     ago, set e out/2026. A de treinamento aparece com movimento só
+     em agosto — está no catálogo porque existe, não porque foi
+     importada. */
+  var CONTAS = [
+    { reduzido: "40045", conta: "4.1.01.01.0001", nome: "SALARIOS" },
+    { reduzido: "40053", conta: "4.1.01.01.0002", nome: "HORAS EXTRAS" },
+    { reduzido: "40061", conta: "4.1.01.01.0003", nome: "QUINQUENIO" },
+    { reduzido: "40088", conta: "4.1.01.01.0005", nome: "QUEBRA DE CAIXA" },
+    { reduzido: "40096", conta: "4.1.01.01.0006", nome: "COMISSOES PESSOAL APOIO" },
+    { reduzido: "40517", conta: "4.1.01.02.0001", nome: "FGTS" },
+    { reduzido: "40525", conta: "4.1.01.02.0002", nome: "PIS S/FOLHA DE PGTO." },
+    { reduzido: "40533", conta: "4.1.01.02.0003", nome: "PREVIDENCIA SOCIAL - INSS" },
+    { reduzido: "40541", conta: "4.1.01.02.0004", nome: "PROVISAO P/13.SALARIO" },
+    { reduzido: "40550", conta: "4.1.01.02.0005", nome: "PROVISAO DE ENCARGOS S/13.SALARIO" },
+    { reduzido: "40568", conta: "4.1.01.02.0006", nome: "PROVISAO DE ENCARGOS S/FERIAS" },
+    { reduzido: "40576", conta: "4.1.01.02.0007", nome: "PROVISAO DE FERIAS" },
+    { reduzido: "41017", conta: "4.1.01.03.0001", nome: "RESCISOES" },
+    { reduzido: "41513", conta: "4.1.01.04.0001", nome: "ASSISTENCIA MEDICA" },
+    { reduzido: "41521", conta: "4.1.01.04.0002", nome: "ESTAGIARIOS E TEMPORARIOS" },
+    { reduzido: "41530", conta: "4.1.01.04.0003", nome: "REFEICOES ESTAGIARIOS/TEMPORARIOS" },
+    { reduzido: "41556", conta: "4.1.01.04.0005", nome: "PROGRAMA ALIM. TRABALHADOR" },
+    { reduzido: "41564", conta: "4.1.01.04.0006", nome: "RECRUTAMENTO E SELECAO" },
+    { reduzido: "41572", conta: "4.1.01.04.0007", nome: "TREINAMENTO E APERFEICOAMENTO" },
+    { reduzido: "41580", conta: "4.1.01.04.0009", nome: "UNIFORMES" },
+    { reduzido: "41599", conta: "4.1.01.04.0013", nome: "VALE TRANSPORTE" },
+    { reduzido: "41602", conta: "4.1.01.04.0014", nome: "EPI'S" },
+    { reduzido: "41605", conta: "4.1.01.04.0015", nome: "SEGURO DE VIDA FUNCIONARIOS" }
+  ];
+
+  /* ═══ GRUPOS ═══
+
+     Um grupo é um recorte do plano de contas com destino próprio na
+     DRE. Pessoal de Apoio está ativo. Os demais estão DECLARADOS e
+     inertes: existem para que a estrutura já esteja pronta, e nada
+     mais. Enquanto `ativo` é falso, `familias` vazio e `linhas`
+     vazio, nenhuma conta é resolvida por eles. */
+  var GRUPOS = [
+    { id: "pessoal-apoio", nome: "Pessoal de Apoio", ativo: true,
+      exercicio: 2026, linhaTotalizadora: 44, linhas: [45, 46, 47, 48],
+      familias: FAMILIAS, contas: CONTAS, aba: "Despesas",
+      matriz: "Orçamento de Pessoal — nove matrizes de gerência",
+      nota: "A matriz de pessoal é Orçado 2027; o contábil importado é "
+          + "Realizado 2026. São camadas distintas da mesma linha." },
+
+    /* ─── declarados, não implementados ─── */
+    { id: "despesas-fixas", nome: "Despesas Fixas de Operações", ativo: false,
+      linhaTotalizadora: 58, linhas: [], familias: [], contas: [] },
+    { id: "despesas-variaveis", nome: "Despesas Variáveis de Operações", ativo: false,
+      linhaTotalizadora: null, linhas: [], familias: [], contas: [] },
+    { id: "manutencao", nome: "Manutenção", ativo: false,
+      linhaTotalizadora: null, linhas: [], familias: [], contas: [] },
+    { id: "projeto-crianca", nome: "Projeto Criança", ativo: false,
+      linhaTotalizadora: null, linhas: [], familias: [], contas: [] },
+    { id: "esportes", nome: "Esportes", ativo: false,
+      linhaTotalizadora: null, linhas: [], familias: [], contas: [] },
+    { id: "eventos", nome: "Eventos", ativo: false,
+      linhaTotalizadora: null, linhas: [], familias: [], contas: [] },
+    { id: "marketing", nome: "Marketing", ativo: false,
+      linhaTotalizadora: null, linhas: [], familias: [], contas: [] },
+    { id: "financeiras", nome: "Despesas Financeiras", ativo: false,
+      linhaTotalizadora: null, linhas: [], familias: [], contas: [] },
+    { id: "tributarias", nome: "Despesas Tributárias", ativo: false,
+      linhaTotalizadora: null, linhas: [], familias: [], contas: [] }
+  ];
+
+  function grupo(id) {
+    var i;
+    for (i = 0; i < GRUPOS.length; i++) if (GRUPOS[i].id === id) return GRUPOS[i];
+    return null;
+  }
+  function ativos() {
+    return GRUPOS.filter(function (g) { return g.ativo === true; });
+  }
+  function declarados() {
+    return GRUPOS.filter(function (g) { return g.ativo !== true; });
+  }
+  function contaConhecida(g, reduzido) {
+    var i, r = String(reduzido || "").trim();
+    for (i = 0; i < (g.contas || []).length; i++)
+      if (g.contas[i].reduzido === r) return g.contas[i];
+    return null;
+  }
+
+  /* ═══ RESOLVEDOR ═══
+
+     Devolve sempre um veredito explícito. Três resultados possíveis,
+     e nenhum deles é um palpite:
+
+       reconhecida  → família encontrada, linha da DRE definida
+       nova         → família encontrada, conta fora do catálogo
+       recusada     → nenhuma família responde pelo código
+
+     `plano` é a conta completa do plano de contas, que é o que
+     carrega a família. O código reduzido serve de identidade e de
+     conferência, não de critério. */
+  function resolver(grupoId, plano, reduzido) {
+    var g = grupo(grupoId);
+    if (!g) return { ok: false, estado: "recusada", motivo: "Grupo " + grupoId + " não existe no registro." };
+    if (!g.ativo) return { ok: false, estado: "recusada",
+      motivo: "O grupo " + g.nome + " está declarado, não implantado. Nenhuma conta é resolvida por ele." };
+
+    var p = String(plano || "").trim(), i, fam = null;
+    for (i = 0; i < g.familias.length; i++) {
+      if (p.indexOf(g.familias[i].prefixo) === 0) { fam = g.familias[i]; break; }
+    }
+    if (!fam) {
+      return { ok: false, estado: "recusada", plano: p, reduzido: reduzido,
+        motivo: "A conta " + (p || "(sem plano)") + " não cai em nenhuma família declarada do grupo "
+              + g.nome + ". Não foi classificada." };
+    }
+    var cat = contaConhecida(g, reduzido);
+    return { ok: true, estado: cat ? "reconhecida" : "nova",
+      grupo: g.id, plano: p, reduzido: String(reduzido || "").trim(),
+      nome: cat ? cat.nome : null, familia: fam.prefixo, rotulo: fam.rotulo,
+      linhaDRE: fam.linhaDRE,
+      aviso: cat ? null : "Conta " + reduzido + " não está no catálogo auditado, mas pertence à família "
+              + fam.prefixo + ". Classificada na linha " + fam.linhaDRE + " e sinalizada como nova." };
+  }
+
+  /* ═══ COMPETÊNCIA ═══
+     Aceita 09/2026, 2026-09, 1/9/2026 e Date. Recusa o resto —
+     inclusive string vazia, que não vira mês nenhum. */
+  function competencia(bruto) {
+    if (bruto === null || bruto === undefined || bruto === "") return null;
+    if (typeof bruto === "object" && bruto && typeof bruto.getMonth === "function") {
+      return bruto.getFullYear() + "-" + ("0" + (bruto.getMonth() + 1)).slice(-2);
+    }
+    var s = String(bruto).trim();
+    var m = s.match(/^(\d{1,2})\s*\/\s*(\d{4})$/);           /* 09/2026 */
+    if (m) return m[2] + "-" + ("0" + m[1]).slice(-2);
+    m = s.match(/^(\d{4})-(\d{1,2})/);                        /* 2026-09 */
+    if (m) return m[1] + "-" + ("0" + m[2]).slice(-2);
+    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);           /* 30/09/2026 */
+    if (m) return m[3] + "-" + ("0" + m[2]).slice(-2);
+    return null;
+  }
+  function mesDaCompetencia(comp) {
+    var m = String(comp || "").match(/^(\d{4})-(\d{2})$/);
+    return m ? { ano: parseInt(m[1], 10), mes: parseInt(m[2], 10) } : null;
+  }
+
+  raiz.REGISTRO_CONTABIL_V15 = {
+    GRUPOS: GRUPOS, FAMILIAS: FAMILIAS, CONTAS: CONTAS,
+    grupo: grupo, ativos: ativos, declarados: declarados,
+    contaConhecida: contaConhecida, resolver: resolver,
+    efetivo: efetivo, competencia: competencia, mesDaCompetencia: mesDaCompetencia,
+    COLUNAS: { competencia: "Data de Referência", realizado: "Valor Realizado",
+      orcado: "Valor Orçado", previsto: "Valor Previsto", dc: "D/C",
+      reduzido: "Código Reduzido", plano: "Plano de Contas",
+      pasta: "Pasta (Departamento Pai)", centro: "Departamento (Centro de Custo)" }
+  };
+})(window);
+
+/* ===== v15_importacao.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15 · LEITURA E CONCILIAÇÃO DA PLANILHA DA CONTABILIDADE
+
+   Mesma disciplina da V14, aplicada à aba de DESPESAS:
+
+     · os campos são achados pelo CABEÇALHO, não pela posição;
+     · a competência vem do CONTEÚDO da coluna de data de referência,
+       nunca do nome do arquivo;
+     · `Valor Orçado` e `Valor Previsto` são IGNORADOS — só
+       `Valor Realizado` alimenta realizado;
+     · conta ausente de uma competência fica AUSENTE. Não vira zero.
+
+   O QUE ESTA RODADA ACRESCENTA
+
+   A V14 lia um total por conta. Aqui a fonte também traz a pasta e o
+   centro de custo de cada lançamento, e isso é guardado — porque é a
+   primeira vez que o realizado de pessoal existe aberto abaixo do
+   nível institucional. O detalhe é GUARDADO e EXIBIDO; ele não
+   alimenta rateio nenhum enquanto a correspondência com as gerências
+   do painel não for confirmada pela Controladoria.
+
+   UM ARQUIVO RESPONDE PELA SUA COMPETÊNCIA
+
+   Os dois arquivos oficiais contêm três competências cada, e elas
+   não são iguais entre si: a setembro do arquivo de outubro está
+   R$ 110.352,57 abaixo da setembro do arquivo de setembro, e a
+   outubro do arquivo de setembro está R$ 112.584,51 abaixo da
+   outubro do arquivo de outubro. Agosto é idêntica nos dois.
+
+   A leitura é feita arquivo por arquivo e a competência de
+   referência de cada um é identificada; a escolha de qual arquivo
+   responde por qual competência é DECLARADA, não adivinhada.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var R = function () { return raiz.REGISTRO_CONTABIL_V15; };
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  /* ═══ CABEÇALHO ═══
+     Procura a linha de cabeçalho nas primeiras linhas da aba e
+     devolve o índice de cada coluna pedida. Coluna obrigatória que
+     não aparece interrompe a leitura com o nome dela — nunca se
+     assume posição. */
+  function cabecalho(linhas) {
+    var COL = R().COLUNAS, i, j, melhor = null, melhorN = -1;
+    var pedidas = Object.keys(COL);
+    for (i = 0; i < Math.min(8, linhas.length); i++) {
+      var l = linhas[i] || [], achadas = {}, n = 0;
+      for (j = 0; j < l.length; j++) {
+        var t = String(l[j] === null || l[j] === undefined ? "" : l[j]).trim().toLowerCase();
+        if (!t) continue;
+        pedidas.forEach(function (k) {
+          if (achadas[k] !== undefined) return;
+          if (t === String(COL[k]).trim().toLowerCase()) { achadas[k] = j; n++; }
+        });
+      }
+      if (n > melhorN) { melhorN = n; melhor = { linha: i, col: achadas }; }
+    }
+    if (!melhor) return { ok: false, motivo: "Aba sem linhas." };
+    var falta = ["competencia", "realizado", "dc", "reduzido", "plano"].filter(function (k) {
+      return melhor.col[k] === undefined;
+    });
+    if (falta.length) {
+      return { ok: false, motivo: "A aba não tem as colunas obrigatórias: " +
+        falta.map(function (k) { return '"' + COL[k] + '"'; }).join(", ") + "." };
+    }
+    return { ok: true, linhaCabecalho: melhor.linha, col: melhor.col };
+  }
+
+  /* ═══ LEITURA DE UMA ABA ═══ */
+  function lerAba(aba, grupoId) {
+    var out = { ok: false, grupo: grupoId, aba: aba ? aba.nome : null,
+      competencias: {}, naoReconhecidas: [], novas: [], ignoradas: 0,
+      lidas: 0, avisos: [] };
+    if (!aba || !aba.linhas || !aba.linhas.length) {
+      out.motivo = "Aba vazia."; return out;
+    }
+    var cab = cabecalho(aba.linhas);
+    if (!cab.ok) { out.motivo = cab.motivo; return out; }
+    out.linhaCabecalho = cab.linhaCabecalho + 1;
+    var c = cab.col, reg = R(), i;
+
+    for (i = cab.linhaCabecalho + 1; i < aba.linhas.length; i++) {
+      var l = aba.linhas[i] || [];
+      var plano = l[c.plano], reduzido = l[c.reduzido];
+      if (plano === null || plano === undefined || String(plano).trim() === "") { out.ignoradas++; continue; }
+
+      var comp = reg.competencia(l[c.competencia]);
+      if (comp === null) {
+        out.avisos.push("Linha " + (i + 1) + ": data de referência ilegível (" +
+          String(l[c.competencia]) + "). Não lida.");
+        out.ignoradas++; continue;
+      }
+
+      var v = reg.resolver(grupoId, plano, reduzido);
+      if (!v.ok) {
+        /* Conta de outro grupo do plano de contas: não é erro, é fora
+           do escopo desta importação. Só entra no relatório quando
+           pertence ao mesmo ramo de pessoal. */
+        var p = String(plano).trim();
+        if (p.indexOf("4.1.01.") === 0) {
+          out.naoReconhecidas.push({ linha: i + 1, plano: p, reduzido: String(reduzido || ""),
+            motivo: v.motivo });
+        }
+        out.ignoradas++; continue;
+      }
+      if (v.estado === "nova" && out.novas.indexOf(v.reduzido) < 0) {
+        out.novas.push(v.reduzido);
+        out.avisos.push(v.aviso);
+      }
+
+      /* O realizado é o único campo que alimenta realizado. */
+      var bruto = l[c.realizado];
+      if (bruto === null || bruto === undefined || bruto === "") { out.ignoradas++; continue; }
+      var ef = reg.efetivo(l[c.dc], bruto);
+      if (ef === null) {
+        out.avisos.push("Linha " + (i + 1) + ": valor realizado não numérico (" + String(bruto) + "). Não lida.");
+        out.ignoradas++; continue;
+      }
+
+      var no = out.competencias[comp];
+      if (!no) {
+        no = out.competencias[comp] = { competencia: comp, contas: {}, linhas: {}, detalhe: {},
+          lancamentos: 0, debitos: 0, creditos: 0 };
+      }
+      var cta = no.contas[v.reduzido];
+      if (!cta) {
+        cta = no.contas[v.reduzido] = { reduzido: v.reduzido, plano: v.plano,
+          nome: v.nome, linhaDRE: v.linhaDRE, valor: 0, lancamentos: 0 };
+      }
+      cta.valor = r2(cta.valor + ef);
+      cta.lancamentos++;
+
+      no.linhas[v.linhaDRE] = r2((no.linhas[v.linhaDRE] || 0) + ef);
+
+      /* Detalhe por pasta e centro de custo, como a fonte entrega. */
+      var pasta = c.pasta !== undefined ? String(l[c.pasta] || "").trim() : "";
+      var centro = c.centro !== undefined ? String(l[c.centro] || "").trim() : "";
+      if (pasta || centro) {
+        var k = pasta + "|" + centro;
+        var d = no.detalhe[k];
+        if (!d) d = no.detalhe[k] = { pasta: pasta, centro: centro, total: 0, linhas: {} };
+        d.total = r2(d.total + ef);
+        d.linhas[v.linhaDRE] = r2((d.linhas[v.linhaDRE] || 0) + ef);
+      }
+
+      no.lancamentos++;
+      if (ef < 0) no.creditos++; else no.debitos++;
+      out.lidas++;
+    }
+
+    /* Totais por competência, calculados das contas — nunca de um
+       total congelado da planilha. */
+    Object.keys(out.competencias).forEach(function (comp) {
+      var no = out.competencias[comp], t = 0;
+      Object.keys(no.contas).forEach(function (k) { t = r2(t + no.contas[k].valor); });
+      no.total = t;
+      no.contasComMovimento = Object.keys(no.contas).filter(function (k) {
+        return r2(no.contas[k].valor) !== 0;
+      }).length;
+      no.centros = Object.keys(no.detalhe).length;
+    });
+
+    out.ok = out.lidas > 0;
+    if (!out.ok && !out.motivo) out.motivo = "Nenhum lançamento do grupo encontrado na aba.";
+    return out;
+  }
+
+  /* ═══ LEITURA DE UM ARQUIVO ═══ */
+  function lerArquivo(arrayBuffer, nomeArquivo, grupoId) {
+    var reg = R(), g = reg.grupo(grupoId);
+    if (!g) return Promise.resolve({ ok: false, motivo: "Grupo " + grupoId + " não existe." });
+    if (!g.ativo) return Promise.resolve({ ok: false,
+      motivo: "O grupo " + g.nome + " está declarado, não implantado." });
+    if (!raiz.LEITOR_XLSX) return Promise.resolve({ ok: false, motivo: "Leitor de planilha indisponível." });
+
+    return raiz.LEITOR_XLSX.ler(arrayBuffer).then(function (p) {
+      var alvo = null, i;
+      for (i = 0; i < p.abas.length; i++) {
+        if (String(p.abas[i].nome).trim().toLowerCase() === String(g.aba).trim().toLowerCase()) {
+          alvo = p.abas[i]; break;
+        }
+      }
+      if (!alvo) {
+        return { ok: false, arquivo: nomeArquivo,
+          motivo: 'A planilha não tem a aba "' + g.aba + '". Abas encontradas: ' +
+            p.abas.map(function (a) { return a.nome; }).join(", ") + "." };
+      }
+      var r = lerAba(alvo, grupoId);
+      r.arquivo = nomeArquivo;
+      r.abasDoArquivo = p.abas.map(function (a) { return a.nome; });
+      r.competenciasEncontradas = Object.keys(r.competencias).sort();
+      return r;
+    })["catch"](function (e) {
+      return { ok: false, arquivo: nomeArquivo,
+        motivo: "Falha ao abrir a planilha: " + String(e && e.message || e).slice(0, 180) };
+    });
+  }
+
+  /* ═══ CONFRONTO ENTRE ARQUIVOS ═══
+
+     Quando duas leituras trazem a mesma competência, elas são
+     comparadas conta a conta. Igualdade confirma; diferença é
+     RELATADA e nenhuma das duas é eleita automaticamente. */
+  function confrontar(leituras) {
+    var porComp = {}, out = { competencias: {}, divergencias: [], identicas: [] };
+    (leituras || []).forEach(function (r) {
+      if (!r || !r.ok) return;
+      Object.keys(r.competencias).forEach(function (comp) {
+        porComp[comp] = porComp[comp] || [];
+        porComp[comp].push({ arquivo: r.arquivo, no: r.competencias[comp] });
+      });
+    });
+    Object.keys(porComp).sort().forEach(function (comp) {
+      var lista = porComp[comp];
+      out.competencias[comp] = lista.map(function (x) {
+        return { arquivo: x.arquivo, total: x.no.total, contas: x.no.contasComMovimento };
+      });
+      if (lista.length < 2) return;
+      var i, j, base = lista[0];
+      for (i = 1; i < lista.length; i++) {
+        var dif = [];
+        var chaves = {};
+        Object.keys(base.no.contas).forEach(function (k) { chaves[k] = 1; });
+        Object.keys(lista[i].no.contas).forEach(function (k) { chaves[k] = 1; });
+        Object.keys(chaves).forEach(function (k) {
+          var a = base.no.contas[k] ? base.no.contas[k].valor : null;
+          var b = lista[i].no.contas[k] ? lista[i].no.contas[k].valor : null;
+          if (a === null && b === null) return;
+          if (a === null || b === null || Math.abs(a - b) > 0.005) {
+            dif.push({ conta: k, a: a, b: b, delta: (a === null || b === null) ? null : r2(a - b) });
+          }
+        });
+        if (dif.length) {
+          out.divergencias.push({ competencia: comp, arquivoA: base.arquivo, arquivoB: lista[i].arquivo,
+            totalA: base.no.total, totalB: lista[i].no.total,
+            delta: r2(base.no.total - lista[i].no.total), contas: dif });
+        } else {
+          out.identicas.push({ competencia: comp, arquivoA: base.arquivo, arquivoB: lista[i].arquivo,
+            total: base.no.total });
+        }
+      }
+    });
+    return out;
+  }
+
+  /* ═══ MONTAGEM DO DOCUMENTO ═══
+
+     Recebe leituras e a escolha explícita de qual arquivo responde
+     por qual competência. Sem escolha declarada para uma competência
+     presente em mais de um arquivo, ela NÃO entra no documento. */
+  function montarDocumento(leituras, escolha, grupoId) {
+    var reg = R(), g = reg.grupo(grupoId);
+    var doc = { versao: 1, grupo: grupoId, exercicio: g ? g.exercicio : null,
+      linhaTotalizadora: g ? g.linhaTotalizadora : null,
+      linhas: g ? g.linhas.slice() : [],
+      competencias: {}, origem: [], avisos: [] };
+    var porComp = {};
+    (leituras || []).forEach(function (r) {
+      if (!r || !r.ok) return;
+      doc.origem.push({ arquivo: r.arquivo, aba: r.aba, lidas: r.lidas,
+        competencias: r.competenciasEncontradas });
+      Object.keys(r.competencias).forEach(function (comp) {
+        porComp[comp] = porComp[comp] || {};
+        porComp[comp][r.arquivo] = r.competencias[comp];
+      });
+    });
+    Object.keys(porComp).sort().forEach(function (comp) {
+      var arquivos = Object.keys(porComp[comp]);
+      var qual = escolha && escolha[comp];
+      if (arquivos.length > 1 && !qual) {
+        doc.avisos.push("A competência " + comp + " aparece em " + arquivos.length +
+          " arquivos e nenhum foi declarado como responsável. Não entrou no documento.");
+        return;
+      }
+      var no = porComp[comp][qual || arquivos[0]];
+      if (!no) {
+        doc.avisos.push("O arquivo declarado para " + comp + " (" + qual + ") não traz essa competência.");
+        return;
+      }
+      doc.competencias[comp] = JSON.parse(JSON.stringify(no));
+      doc.competencias[comp].arquivoFonte = qual || arquivos[0];
+    });
+    doc.ok = Object.keys(doc.competencias).length > 0;
+    return doc;
+  }
+
+  raiz.IMPORTACAO_V15 = {
+    cabecalho: cabecalho, lerAba: lerAba, lerArquivo: lerArquivo,
+    confrontar: confrontar, montarDocumento: montarDocumento
+  };
+})(window);
+
+/* ===== v15_ponte.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15 · PONTE ÚNICA ENTRE O CONTÁBIL CONFIRMADO E A DRE
+
+   CAMINHO DO NÚMERO, UM SÓ
+
+     lançamento (R$, por conta e centro de custo)
+       └─► conta → família → linha da DRE
+             └─► L[linhaDRE].g26[mês]      (R$ mil, dividido UMA vez)
+                   └─► L[44].g26[mês] = Σ L[45..48].g26[mês]
+                         └─► linha 43 e o resultado operacional já
+                             somam a linha 44
+
+   CONVENÇÃO DE SINAL, CONFERIDA NO PRÓPRIO MOTOR
+
+   A DRE guarda despesa como número POSITIVO e a subtrai uma única
+   vez: `resultado = Σ receitas − Σ despesas`, com a linha 44 dentro
+   de `DESP_OPER`. Logo o realizado contábil entra como veio da
+   contabilidade — positivo — e despesa maior reduz o resultado
+   operacional por construção. Não há inversão a fazer, e inverter
+   aqui somaria despesa ao resultado.
+
+   APLICAÇÃO POR ATRIBUIÇÃO, NUNCA POR SOMA
+
+   Cada competência escreve o valor da competência na posição do mês.
+   Reaplicar o mesmo documento dez vezes dá o mesmo resultado que
+   aplicá-lo uma. Idempotente por construção, não por cuidado.
+
+   AUSÊNCIA NÃO É ZERO
+
+   Competência sem a conta: não escreve. Mês sem nenhuma filha: a
+   linha 44 não é tocada — se a tabela importada trouxe número para
+   aquele mês, ele não é apagado.
+
+   O HORIZONTE GLOBAL DO REALIZADO NÃO SE MOVE
+
+   `MES_REAL` continua 7. As comparações jan–jul seguem equivalentes
+   entre orçado e realizado. Setembro e outubro aparecem na DRE
+   mensal, no acumulado e nas telas próprias — não no comparativo
+   jan–jul, que não os tem do lado orçado.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var MIL = 1000;
+  var R = function () { return raiz.REGISTRO_CONTABIL_V15; };
+  function A() { return raiz.APP; }
+  function L(id) { var a = A(); return a && a.L ? a.L[id] : null; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  var EST = { original: null, aplicadas: {}, doc: null, projecoes: 0,
+    divergenciasTotalizadora: [], confirmados: {} };
+
+  function serie12(v) {
+    var o = [], i;
+    for (i = 0; i < 12; i++) o.push(Array.isArray(v) && v[i] !== undefined ? v[i] : null);
+    return o;
+  }
+  function garantirDRE(id) {
+    var l = L(id);
+    if (!l) return null;
+    if (!Array.isArray(l.g26) || l.g26.length < 12) l.g26 = serie12(l.g26);
+    return l.g26;
+  }
+
+  /* Fotografia de antes, para reversão exata e para medir o que mudou.
+
+     A fotografia é tirada UMA VEZ e preservada. Se cada aplicação
+     refotografasse, aplicar o mesmo documento três vezes faria o
+     "antes" virar o estado depois da primeira — e a reversão
+     devolveria a linha a um ponto que já continha a projeção. Com a
+     aplicação sendo idempotente, o original tem de ser o estado
+     anterior à PRIMEIRA projeção da sessão. Só `reverter` o
+     descarta. */
+  function fotografar(grupoId) {
+    if (EST.original) return;
+    var g = R().grupo(grupoId), o = { dre: {} };
+    if (!g) return;
+    [g.linhaTotalizadora].concat(g.linhas).forEach(function (id) {
+      var l = L(id);
+      if (l) o.dre[id] = serie12(l.g26);
+    });
+    EST.original = o;
+  }
+
+  /* ═══ APLICAÇÃO ═══
+     Só projeta documento RELIDO DO BANCO E CONFERIDO. Planilha lida
+     no navegador não chega aqui: ela vira documento, o documento vai
+     ao banco, e o que volta do banco é que alimenta a DRE. */
+  function aplicar(doc, procedencia) {
+    var res = { ok: false, recusada: false, motivo: null, competencias: [],
+      linhasDRE: [], totalizadora: null, mesesTocados: 0, avisos: [],
+      escritas: 0, conferidas: 0, divergenciasConferencia: [] };
+
+    if (procedencia !== "banco_relido") {
+      res.recusada = true;
+      res.motivo = "Só se projeta documento relido do banco e conferido. Procedência recebida: " +
+        String(procedencia) + ".";
+      return res;
+    }
+    if (!doc || !doc.competencias || typeof doc.competencias !== "object") {
+      res.recusada = true; res.motivo = "Documento sem o nó de competências."; return res;
+    }
+    var grupoId = doc.grupo, g = R().grupo(grupoId);
+    if (!g) { res.recusada = true; res.motivo = "Documento de grupo desconhecido: " + String(grupoId) + "."; return res; }
+    if (!g.ativo) { res.recusada = true; res.motivo = "O grupo " + g.nome + " está declarado, não implantado."; return res; }
+    if (!A() || !A().L) { res.recusada = true; res.motivo = "DRE indisponível."; return res; }
+
+    fotografar(grupoId);
+
+    var comps = Object.keys(doc.competencias).sort();
+    comps.forEach(function (comp) {
+      var no = doc.competencias[comp];
+      if (!no || !no.contas) { res.avisos.push("Competência " + comp + " sem contas. Ignorada."); return; }
+      var mc = R().mesDaCompetencia(comp);
+      if (!mc || mc.ano !== g.exercicio || !(mc.mes >= 1 && mc.mes <= 12)) {
+        res.avisos.push("Competência " + comp + " fora de " + g.exercicio + ". Ignorada.");
+        return;
+      }
+      var idx = mc.mes - 1;
+
+      /* Soma por linha da DRE, a partir das contas — e não do nó de
+         linhas do documento, que é conferência. */
+      var porLinha = {}, tocou = false;
+      Object.keys(no.contas).forEach(function (k) {
+        var c = no.contas[k];
+        if (!c || c.valor === null || c.valor === undefined) return;
+        var reais = Number(c.valor);
+        if (!isFinite(reais)) {
+          res.avisos.push("Conta " + k + " em " + comp + " com valor não numérico. Não aplicada.");
+          return;
+        }
+        if (g.linhas.indexOf(c.linhaDRE) < 0) {
+          res.avisos.push("Conta " + k + " em " + comp + " aponta para a linha " + c.linhaDRE +
+            ", que não pertence ao grupo. Não aplicada.");
+          return;
+        }
+        porLinha[c.linhaDRE] = r2((porLinha[c.linhaDRE] || 0) + reais);
+      });
+
+      /* Conferência contra o nó de linhas gravado: divergência é
+         relatada, e o valor aplicado continua sendo o das contas. */
+      if (no.linhas) {
+        Object.keys(porLinha).forEach(function (id) {
+          var gravado = no.linhas[id];
+          if (gravado === null || gravado === undefined) return;
+          if (Math.abs(Number(gravado) - porLinha[id]) > 0.005) {
+            res.avisos.push("Em " + comp + ", a linha " + id + " gravada (" + gravado +
+              ") difere da soma das suas contas (" + porLinha[id] + "). Aplicada a soma das contas.");
+          }
+        });
+      }
+
+      Object.keys(porLinha).forEach(function (id) {
+        var gg = garantirDRE(Number(id));
+        if (!gg) { res.avisos.push("Linha " + id + " ausente da DRE. Não aplicada."); return; }
+        /* conversão para R$ mil: UMA única vez, aqui */
+        var novo = porLinha[id] / MIL;
+
+        /* ═══ REGRA DA V15.1 · O QUE A PRODUÇÃO JÁ ENTREGOU NÃO É REESCRITO ═══
+
+           O carregador do próprio painel já lê `dados.g26` da tabela
+           da Base por `referencia` e hidrata as linhas 44 a 48 sem
+           precisar desta camada. A carga consolidada de set e out já
+           está lá, executada e validada em produção.
+
+           Então, num mês que a tabela já trouxe, esta camada CONFERE
+           em vez de escrever. Se conferir, não toca em nada. Se
+           divergir, relata e MANTÉM o valor da produção — porque é
+           ele que a DRE usa e foi ele que a Controladoria validou.
+
+           Escrever só onde a tabela não respondeu elimina, por
+           construção, qualquer chance de esta camada alterar número
+           de produção. */
+        var atual = gg[idx];
+        var jaVeioDaBase = (atual !== null && atual !== undefined && isFinite(atual));
+        if (jaVeioDaBase) {
+          if (Math.abs(atual - novo) > 0.0000005) {
+            res.divergenciasConferencia.push({ linha: Number(id), mes: idx + 1,
+              producao: atual, documento: novo, diferenca: novo - atual });
+            res.avisos.push("Linha " + id + ", mês " + (idx + 1) + ": a tabela da Base traz " +
+              atual + " e o documento traz " + novo + " (R$ mil). Mantido o valor da " +
+              "produção; a divergência está registrada e não foi corrigida por conta própria.");
+          } else {
+            res.conferidas++;
+          }
+          if (res.linhasDRE.indexOf(Number(id)) < 0) res.linhasDRE.push(Number(id));
+          tocou = true;
+          return;
+        }
+
+        gg[idx] = novo;
+        if (res.linhasDRE.indexOf(Number(id)) < 0) res.linhasDRE.push(Number(id));
+        EST.confirmados[id] = EST.confirmados[id] || {};
+        EST.confirmados[id][idx] = novo;
+        res.escritas++;
+        tocou = true;
+      });
+
+      if (tocou) {
+        EST.aplicadas[comp] = true;
+        res.competencias.push(comp);
+        res.mesesTocados++;
+      }
+    });
+
+    res.totalizadora = totalizar(grupoId);
+    EST.doc = doc;
+    EST.projecoes++;
+    res.ok = res.competencias.length > 0;
+    if (!res.ok && !res.motivo) res.motivo = "Nenhuma competência aplicável no documento.";
+    return res;
+  }
+
+  /* ═══ LINHA 44 = SOMA DAS LINHAS 45 A 48 ═══
+
+     Regra protetora idêntica à da linha 6 na V14: a totalizadora só
+     é reescrita num mês em que ALGUMA filha tem valor. Mês em que
+     nenhuma filha responde fica como está.
+
+     ASSIMETRIA DELIBERADA, E ELA FOI PEDIDA
+
+     As filhas são CONFERIDAS contra a produção e não reescritas. A
+     totalizadora é GARANTIDA: ela passa a valer a soma das filhas,
+     sempre, por atribuição.
+
+     É o que mantém a identidade 44 = 45+46+47+48 verdadeira em vez de
+     esperada, e é o que impede dupla contabilização — a linha 44
+     nunca acumula, ela recebe. Se o valor que estava lá divergia da
+     soma, a divergência fica registrada em `divergencias`, com os
+     dois números, para que se saiba que houve correção e de quanto.
+
+     Sem isso, a linha 43 e o resultado operacional — que somam a 44,
+     não as filhas — carregariam um total que não corresponde às suas
+     próprias parcelas. */
+  function totalizar(grupoId) {
+    var out = { meses: 0, divergencias: [], serie: null };
+    var g = R().grupo(grupoId);
+    if (!g || g.linhaTotalizadora === null) return out;
+    var gt = garantirDRE(g.linhaTotalizadora);
+    if (!gt) return out;
+    var antes = (EST.original && EST.original.dre[g.linhaTotalizadora]) || serie12(null);
+    var m;
+    for (m = 0; m < 12; m++) {
+      var soma = 0, algum = false;
+      g.linhas.forEach(function (id) {
+        var l = L(id);
+        if (!l || !Array.isArray(l.g26)) return;
+        var v = l.g26[m];
+        if (v === null || v === undefined || !isFinite(v)) return;
+        algum = true; soma += v;
+      });
+      if (!algum) continue;
+      var importado = antes[m];
+      if (importado !== null && importado !== undefined && isFinite(importado)) {
+        if (Math.abs(importado - soma) > 0.00001) {
+          out.divergencias.push({ mes: m + 1, importado: importado, somaDasFilhas: soma,
+            diferenca: soma - importado });
+        }
+      }
+      gt[m] = soma;
+      out.meses++;
+    }
+    out.serie = serie12(gt);
+    EST.divergenciasTotalizadora = out.divergencias;
+    return out;
+  }
+
+  /* ═══ REVERSÃO EXATA ═══ */
+  function reverter() {
+    if (!EST.original) return { ok: false, motivo: "Nada a reverter: nenhuma projeção foi feita." };
+    var n = 0;
+    Object.keys(EST.original.dre).forEach(function (id) {
+      var l = L(Number(id));
+      if (l) { l.g26 = serie12(EST.original.dre[id]); n++; }
+    });
+    EST.aplicadas = {}; EST.confirmados = {}; EST.doc = null;
+    EST.divergenciasTotalizadora = [];
+    EST.original = null;    /* a próxima aplicação refotografa */
+    return { ok: true, linhas: n };
+  }
+
+  /* ═══ COBERTURA ═══
+     Quantos meses de cada linha estão confirmados, e quais lacunas
+     ficam no meio. Lacuna é dita, não arredondada para "até o mês X". */
+  function cobertura(grupoId) {
+    var g = R().grupo(grupoId);
+    var out = { linhas: [], meses: [], lacunas: [], confirmados: 0, possiveis: 0 };
+    if (!g) return out;
+    var presentes = {};
+    [g.linhaTotalizadora].concat(g.linhas).forEach(function (id) {
+      var l = L(id), s = l && Array.isArray(l.g26) ? l.g26 : [];
+      var com = [], m;
+      for (m = 0; m < 12; m++) {
+        if (s[m] !== null && s[m] !== undefined && isFinite(s[m])) { com.push(m + 1); presentes[m + 1] = 1; }
+      }
+      out.linhas.push({ linha: id, mesesComDado: com, n: com.length });
+      out.possiveis += 12;
+      out.confirmados += com.length;
+    });
+    out.meses = Object.keys(presentes).map(Number).sort(function (a, b) { return a - b; });
+    if (out.meses.length) {
+      var ini = out.meses[0], fim = out.meses[out.meses.length - 1], k;
+      for (k = ini; k <= fim; k++) if (!presentes[k]) out.lacunas.push(k);
+    }
+    return out;
+  }
+
+  /* ═══ ANTES E DEPOIS ═══
+     O que a DRE mostrava e o que passa a mostrar, linha por linha,
+     em R$ mil — para conferência humana antes de qualquer gravação. */
+  function antesEDepois(grupoId) {
+    var g = R().grupo(grupoId), out = [];
+    if (!g || !EST.original) return out;
+    [g.linhaTotalizadora].concat(g.linhas).forEach(function (id) {
+      var l = L(id);
+      var dep = l && Array.isArray(l.g26) ? l.g26 : serie12(null);
+      var ant = EST.original.dre[id] || serie12(null);
+      var m;
+      for (m = 0; m < 12; m++) {
+        var a = ant[m], d = dep[m];
+        var mudou = !((a === null || a === undefined) && (d === null || d === undefined)) &&
+          (a === null || a === undefined || d === null || d === undefined || Math.abs(a - d) > 0.00001);
+        if (mudou) out.push({ linha: id, mes: m + 1, antes: a, depois: d });
+      }
+    });
+    return out;
+  }
+
+  raiz.PONTE_V15 = {
+    MIL: MIL, aplicar: aplicar, reverter: reverter, totalizar: totalizar,
+    cobertura: cobertura, antesEDepois: antesEDepois,
+    _estado: function () { return EST; }
+  };
+})(window);
+
+/* ===== v152_correspondencia.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15.2 · CORRESPONDÊNCIA CENTRO CONTÁBIL → CENTRO DE CUSTO
+
+   O VÍNCULO É DADO, NÃO ALGORITMO
+
+   Cada linha abaixo foi decidida uma a uma, contra os dois cadastros,
+   e carrega o CRITÉRIO e o NÍVEL DE EVIDÊNCIA que a sustentam. As
+   recusas carregam a razão pela qual foram recusadas. Nada é
+   recalculado por heurística em tempo de execução: o painel aplica a
+   tabela e relata o que ela não cobre.
+
+   POR QUE OS NÍVEIS 1 E 2 DA ESPECIFICAÇÃO NÃO PUDERAM SER USADOS
+
+   A especificação pede, em primeiro lugar, correspondência por código
+   de centro de custo. A planilha consolidada da Contabilidade que
+   está no projeto tem DEZ colunas, e nenhuma delas é código de centro
+   de custo:
+
+     ID · Data de Referência · Valor Orçado · Valor Realizado ·
+     Valor Previsto · D/C · Código Reduzido · Plano de Contas ·
+     Pasta (Departamento Pai) · Departamento (Centro de Custo)
+
+   `Código Reduzido` é o código da CONTA, não do centro de custo —
+   40045 é SALARIOS, 41017 é RESCISOES. Verificado na fonte: cada
+   código reduzido tem exatamente um nome de conta, e um mesmo
+   departamento aparece com até 38 códigos reduzidos diferentes.
+
+   Então os níveis 1 e 2 ficam INDISPONÍVEIS com esta fonte — e a
+   própria especificação previu o risco: "não assumir que os códigos
+   são diretamente equivalentes".
+
+   OS NÍVEIS EFETIVAMENTE USADOS
+
+     3  · pasta e departamento, como restrição de contexto
+     4a · nome normalizado idêntico ................... 36 vínculos
+     4b · expansão de abreviatura, destino único ......  4 vínculos
+     4c · destino único na modalidade ou na área ..... 11 vínculos
+     4d · sigla operacional com correspondência 1:1 ...  3 vínculos
+     5  · manual fundamentada ....................... nenhuma necessária
+
+   DUAS REGRAS QUE A TABELA NÃO NEGOCIA
+
+   1. DOIS DESTINOS PLAUSÍVEIS = NENHUM VÍNCULO. "GERENCIA GERAL -
+      ADM" contém o nome de dois centros do painel; "JUDO COMPETIÇÃO"
+      poderia ser qualquer um dos três de judô. Esses ficam de fora,
+      com o valor íntegro no consolidado.
+
+   2. NÍVEL DIFERENTE NÃO É O MESMO CENTRO. "PUNHOBOL - FORMACAO" não
+      vira "PUNHOBOL - RENDIMENTO" por falta de opção. Trocar o nível
+      seria inventar um vínculo.
+
+   A pasta contábil NÃO determina a gerência: são quatro pastas contra
+   dez gerências, e a especificação é explícita — a lotação de uma
+   pessoa não determina a classificação contábil da despesa. A pasta
+   entra como contexto, nunca como destino.
+
+   NENHUM VALOR MONETÁRIO MORA AQUI. A tabela é só o mapeamento; os
+   valores vêm do documento gravado no Supabase.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var VINCULOS = [
+    {
+      "centro": "PROJETO CRIANÇA",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5904",
+      "nivel": "4c",
+      "criterio": "Unico centro de Projeto Crianca do painel. A origem omite o sufixo 'ESCOL.'."
+    },
+    {
+      "centro": "LIMPEZA E CONSERVACAO PARQUE",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5053",
+      "nivel": "4c",
+      "criterio": "Unico centro de limpeza e conservacao do painel. A origem especifica 'PARQUE'; o painel nao desdobra por local. CONFERIR se o 5053 cobre apenas o Parque ou tambem as demais areas."
+    },
+    {
+      "centro": "RECEPÇAO",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5072",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "RECURSOS HUMANOS",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5436",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "CONTROLADORIA",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5441",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "SECRETARIA ADMINISTRATIVA",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5010",
+      "nivel": "4b",
+      "criterio": "Expansao de abreviatura: o painel grafa 'SECRETARIA - ADM.'. ADM -> ADMINISTRATIVA da coincidencia total de termos e destino unico."
+    },
+    {
+      "centro": "MARKETING",
+      "pasta": "DIRETORIA",
+      "cc": "5096",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "GIN.ARTISTICA. - RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6068",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "NATACAO - SERVIÇOS",
+      "pasta": "ESPORTIVA",
+      "cc": "6343",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "VOLEI - RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6106",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "TENIS - RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6157",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "CENTRAL DE VENDAS",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5074",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "SECRET.ESPORTIVA",
+      "pasta": "ESPORTIVA",
+      "cc": "6424",
+      "nivel": "4b",
+      "criterio": "Expansao de abreviatura nas duas pontas: 'SECRET.' e 'SEC.' -> SECRETARIA. Coincidencia total e destino unico."
+    },
+    {
+      "centro": "GERENCIA ESPORTIVA",
+      "pasta": "ESPORTIVA",
+      "cc": "6961",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "SUPRIMENTOS",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5444",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "JARDINAGEM",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5533",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "GERENCIA PROJETOS E DESENVOLVIMENTO",
+      "pasta": "DIRETORIA",
+      "cc": "5039",
+      "nivel": "4b",
+      "criterio": "O painel grafa 'GERENCIA DE PROJETOS E DESENVOLVIM' (truncado no cadastro). Expansao aponta um unico centro, o 5039, que o painel registra em duas gerencias — centro compartilhado, nao duplicado."
+    },
+    {
+      "centro": "TENIS     - MANUTENCAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6742",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "BIBLIOTECA",
+      "pasta": "CULTURAL",
+      "cc": "8249",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "GERENCIA DE INFORMATICA",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5544",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "JUDO - RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6092",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "GERENCIA DE RECURSOS HUMANOS",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5547",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "INFORMATICA",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5398",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "PISCINAS - CONSERV.",
+      "pasta": "ADMINISTATIVO",
+      "cc": "6734",
+      "nivel": "4c",
+      "criterio": "Unico centro de piscinas do painel, registrado em duas gerencias — centro compartilhado, nao duplicado."
+    },
+    {
+      "centro": "ATLETISMO - RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6025",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "ATLETISMO - ALTO RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6433",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "BASQUETE - RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6041",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "PROJETOS E OBRAS",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5479",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "JUDO - FORMACAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6327",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "GIN RIT DESP ALTO RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6086",
+      "nivel": "4d",
+      "criterio": "GIN RIT DESP = Ginastica Ritmica Desportiva = G.R.D. do painel. Os tres centros da origem correspondem aos tres do painel, nivel a nivel: alto rendimento, formacao e rendimento. Correspondencia 3 para 3, sem sobra."
+    },
+    {
+      "centro": "TENIS - SERVIÇO",
+      "pasta": "ESPORTIVA",
+      "cc": "6441",
+      "nivel": "4c",
+      "criterio": "Diferenca de plural no sufixo. Entre os cinco centros de tenis do painel, so um e de servicos."
+    },
+    {
+      "centro": "LEVANTAMENTO DE PESO FORMACAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6530",
+      "nivel": "4c",
+      "criterio": "Diferenca de plural: PESO/PESOS. Unico centro de levantamento de pesos no painel, e no mesmo nivel (formacao)."
+    },
+    {
+      "centro": "GIN RIT DESP - FORMACAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6300",
+      "nivel": "4d",
+      "criterio": "Mesma sigla GRD, nivel formacao."
+    },
+    {
+      "centro": "DIRETORIA EXECUTIVA",
+      "pasta": "DIRETORIA",
+      "cc": "5029",
+      "nivel": "4c",
+      "criterio": "Unico centro de diretoria do painel."
+    },
+    {
+      "centro": "TENIS DE MESA FORMACAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6165",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "JUDO -    ALTO RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6396",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "GIN.ARTISTICA ALTO RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6069",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "CONSELHO DELIBERATIVO",
+      "pasta": "DIRETORIA",
+      "cc": "5037",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "ATLETISMO - FORMACAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6769",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "BEACH TENNIS SERVICO",
+      "pasta": "ESPORTIVA",
+      "cc": "6524",
+      "nivel": "4c",
+      "criterio": "Diferenca de plural no sufixo de servico. Destino unico."
+    },
+    {
+      "centro": "SEGURANÇA PATRIMONIAL",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5073",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "COLETA SELETIVA",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5529",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "SEDE SAO FCO.DE PAULA",
+      "pasta": "CULTURAL",
+      "cc": "5320",
+      "nivel": "4c",
+      "criterio": "'S.FRANCISCO' no painel e 'SAO FCO. DE PAULA' na origem nomeiam a mesma sede. Destino unico. A pasta da origem e CULTURAL, e isso nao invalida: a pasta contabil nao determina a gerencia do centro."
+    },
+    {
+      "centro": "PREPARACAO FISICA ATLETAS",
+      "pasta": "ESPORTIVA",
+      "cc": "6933",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "CORAL ADULTO",
+      "pasta": "CULTURAL",
+      "cc": "8265",
+      "nivel": "4c",
+      "criterio": "Unico centro de coral do painel. 'ADULTO' e subdivisao que o painel nao desdobra; nao havendo segundo destino, o vinculo e unico."
+    },
+    {
+      "centro": "BASQUETE - FORMACAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6246",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "FITNESS SERVICOS",
+      "pasta": "ESPORTIVA",
+      "cc": "6508",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "GERENCIA DE PROJETOS E OBRAS",
+      "pasta": "ADMINISTATIVO",
+      "cc": "5531",
+      "nivel": "4b",
+      "criterio": "Coincidencia total apos expansao. O painel grafa 'POJETOS' — erro de digitacao no cadastro do painel, nao divergencia de centro."
+    },
+    {
+      "centro": "GIN.RIT.DESP. - RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "cc": "6084",
+      "nivel": "4d",
+      "criterio": "Mesma sigla GRD, nivel rendimento."
+    },
+    {
+      "centro": "GIN.ARTISTICA - FORMACAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6289",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "RECREACAO - RECREAT.",
+      "pasta": "ESPORTIVA",
+      "cc": "6190",
+      "nivel": "4c",
+      "criterio": "Sufixo abreviado e redundante na origem. Unico centro de recreacao do painel."
+    },
+    {
+      "centro": "YOGA",
+      "pasta": "ESPORTIVA",
+      "cc": "6518",
+      "nivel": "4c",
+      "criterio": "Unico centro de yoga do painel. A origem omite o sufixo de servico."
+    },
+    {
+      "centro": "MASSOTERAPIA",
+      "pasta": "ESPORTIVA",
+      "cc": "6935",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    },
+    {
+      "centro": "VOLEI - FORMACAO",
+      "pasta": "ESPORTIVA",
+      "cc": "6378",
+      "nivel": "4a",
+      "criterio": "Nome normalizado identico ao do cadastro do painel."
+    }
+  ];
+
+  var SEM_VINCULO = [
+    {
+      "centro": "SEDE LEOPOLDINA",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "O painel nao tem centro de custo da Sede Leopoldina. Os dois unicos centros 'SEDE' sao S.FRANCISCO (5320) e SEDE SOCIAL - CONSERV (5061), que sao outros enderecos. Sem destino — nao e ambiguidade, e ausencia."
+    },
+    {
+      "centro": "JUDO COMPETIÇÃO",
+      "pasta": "ESPORTIVA",
+      "motivo": "O painel tem tres centros de judo — ALTO RENDIMENTO (6396), FORMACAO (6327) e RENDIMENTO (6092). 'COMPETICAO' nao corresponde a nenhum deles com evidencia, e corresponde a mais de um com plausibilidade. Dois ou mais destinos plausiveis: nao vinculado."
+    },
+    {
+      "centro": "LOCACOES E EVENTOS",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "O candidato mais proximo e CENTRAL DE EVENTOS (5754), mas 'LOCACOES' nao aparece nele e o painel nao tem centro de locacoes no Pessoal. Evidencia insuficiente."
+    },
+    {
+      "centro": "SEDE SOCIAL SAO JOAO",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "Empate de plausibilidade entre SEDE SOCIAL - CONSERV (5061) e SEDE S.FRANCISCO (5320). Dois destinos plausiveis: nao vinculado."
+    },
+    {
+      "centro": "GERENCIA GERAL - ADM",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "Empate entre GERENCIA GERAL (5060) e GERENCIA ADMINISTRATIVA (5040) — o nome da origem contem os dois. Dois destinos plausiveis: nao vinculado."
+    },
+    {
+      "centro": "OKTOBER FESTA",
+      "pasta": "DIRETORIA",
+      "motivo": "Evento. O painel nao tem centro de custo de eventos no Pessoal de Apoio."
+    },
+    {
+      "centro": "PARQUE RECREATIVO",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "Sem centro correspondente no cadastro do painel."
+    },
+    {
+      "centro": "CENTRAL RELACIONAMENTO ASSOCIADO",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "O painel tem CENTRAL DE VENDAS (5074) e CENTRAL DE EVENTOS (5754); relacionamento com o associado nao e nenhuma das duas."
+    },
+    {
+      "centro": "CORRIDA ADULTO",
+      "pasta": "ESPORTIVA",
+      "motivo": "Modalidade sem centro correspondente no painel."
+    },
+    {
+      "centro": "PUNHOBOL - FORMACAO",
+      "pasta": "ESPORTIVA",
+      "motivo": "O painel tem apenas PUNHOBOL - RENDIMENTO (6149). Formacao e rendimento sao niveis distintos: vincular um ao outro seria trocar o nivel."
+    },
+    {
+      "centro": "ESTACIONAMENTO",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "Existe peca de Estacionamento no painel, mas nao centro de custo de Pessoal de Apoio com esse nome."
+    },
+    {
+      "centro": "LEVANTAMENTO DE PESO RENDIMENTO",
+      "pasta": "ESPORTIVA",
+      "motivo": "O painel tem apenas LEVANTAMENTO DE PESOS FORMACAO (6530). Nivel distinto: nao vinculado."
+    },
+    {
+      "centro": "APOIO CHURRASQUEIRA E RECREAÇÃO",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "Nome composto de duas naturezas; sem centro correspondente."
+    },
+    {
+      "centro": "PLENITUDE",
+      "pasta": "CULTURAL",
+      "motivo": "Programa cultural; sem centro correspondente."
+    },
+    {
+      "centro": "FUTEBOL - FORMACAO",
+      "pasta": "ESPORTIVA",
+      "motivo": "O painel nao tem centro de futebol."
+    },
+    {
+      "centro": "ATLETISMO COMPETIÇÃO",
+      "pasta": "ESPORTIVA",
+      "motivo": "O painel tem atletismo em ALTO RENDIMENTO, FORMACAO e RENDIMENTO. 'COMPETICAO' nao identifica qual."
+    },
+    {
+      "centro": "TREINAMENTO",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "Sem centro correspondente. Pode ser rubrica, nao centro."
+    },
+    {
+      "centro": "MUSCULACAO - MANUTENCAO",
+      "pasta": "ESPORTIVA",
+      "motivo": "Dois destinos plausiveis: MUSCULACAO SERVICOS (6335), pela modalidade, ou MANUTENCAO (5517), pela natureza. Nao vinculado."
+    },
+    {
+      "centro": "ATLETISMO - MANUTENCAO",
+      "pasta": "ESPORTIVA",
+      "motivo": "Dois destinos plausiveis: o atletismo da modalidade ou MANUTENCAO (5517)."
+    },
+    {
+      "centro": "ASSESSORIA DE COMUNICACAO SOCIAL",
+      "pasta": "DIRETORIA",
+      "motivo": "Pertence a Comunicacao, que no painel nao tem matriz de Pessoal de Apoio (gerencia sem matriz). Sem destino possivel hoje."
+    },
+    {
+      "centro": "CHURRASQUEIRAS - CONSERV.",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "O painel nao tem centro de churrasqueiras no Pessoal de Apoio."
+    },
+    {
+      "centro": "CIPA",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "Comissao interna; sem centro correspondente no painel."
+    },
+    {
+      "centro": "FUTEBOL EVENTOS",
+      "pasta": "ESPORTIVA",
+      "motivo": "O painel nao tem centro de futebol."
+    },
+    {
+      "centro": "OKTOBER BAILE",
+      "pasta": "DIRETORIA",
+      "motivo": "Evento. Sem centro correspondente no Pessoal de Apoio."
+    },
+    {
+      "centro": "GIN VETERANAS SERVICO",
+      "pasta": "ESPORTIVA",
+      "motivo": "O painel nao tem centro de ginastica de veteranas. Os de ginastica artistica e GRD sao outros grupos."
+    },
+    {
+      "centro": "CENTRO DE ESPORTES - CONSERV.",
+      "pasta": "ADMINISTATIVO",
+      "motivo": "Conservacao do centro de esportes; sem centro correspondente no painel."
+    },
+    {
+      "centro": "**PROJETO CRIANCA - ESC ESP**",
+      "pasta": "ESPORTIVA",
+      "motivo": "Centro distinto do PROJETO CRIANÇA, com nome marcado por asteriscos na origem e valor NEGATIVO. 'ESC ESP' (escolinha esportiva) e 'ESCOL.' (escolar) podem ser programas diferentes. Precisa de esclarecimento antes de qualquer vinculo."
+    }
+  ];
+
+  function normalizar(s) {
+    var t = String(s === null || s === undefined ? "" : s);
+    if (typeof t.normalize === "function") t = t.normalize("NFD").replace(/[̀-ͯ]/g, "");
+    return t.toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  var PORNOME = {}, PORNOME_PEND = {};
+
+  /* Os indices sao reconstruidos a pedido, porque a V15.3 pode trocar o
+     conteudo das duas tabelas pela fonte oficial do banco. Sem isto, o
+     resolvedor continuaria respondendo pela semente depois da troca. */
+  function reindexar() {
+    PORNOME = {}; PORNOME_PEND = {};
+    VINCULOS.forEach(function (v) { PORNOME[normalizar(v.centro)] = v; });
+    SEM_VINCULO.forEach(function (v) { PORNOME_PEND[normalizar(v.centro)] = v; });
+    return { vinculos: VINCULOS.length, pendentes: SEM_VINCULO.length };
+  }
+  reindexar();
+
+  /* Resolve um centro contábil. Três respostas possíveis, e nenhuma
+     delas é palpite: vinculado, recusado com razão, ou desconhecido —
+     centro que não estava na fonte quando a tabela foi montada. */
+  function resolver(centroContabil) {
+    var k = normalizar(centroContabil);
+    if (PORNOME[k]) {
+      var v = PORNOME[k];
+      return { ok: true, estado: "vinculado", cc: v.cc, nivel: v.nivel,
+        criterio: v.criterio, pasta: v.pasta, centro: v.centro,
+        origem: v.origem || "semente", revisado: v.revisado === true };
+    }
+    if (PORNOME_PEND[k]) {
+      return { ok: false, estado: "recusado", motivo: PORNOME_PEND[k].motivo,
+        pasta: PORNOME_PEND[k].pasta, centro: PORNOME_PEND[k].centro,
+        origem: PORNOME_PEND[k].origem || "semente",
+        revisado: PORNOME_PEND[k].revisado === true };
+    }
+    return { ok: false, estado: "desconhecido", centro: centroContabil,
+      motivo: "Centro de custo ausente da tabela de correspondência. Apareceu na "
+            + "fonte depois que a tabela foi montada, e precisa ser decidido — "
+            + "não foi vinculado a nada." };
+  }
+
+  function porNivel() {
+    var o = {};
+    VINCULOS.forEach(function (v) { o[v.nivel] = (o[v.nivel] || 0) + 1; });
+    return o;
+  }
+
+  raiz.CORRESPONDENCIA_V152 = {
+    VINCULOS: VINCULOS, SEM_VINCULO: SEM_VINCULO,
+    normalizar: normalizar, resolver: resolver, porNivel: porNivel,
+    reindexar: reindexar,
+    NIVEIS: {
+      "1":  { usado: false, rotulo: "código comprovadamente equivalente",
+              motivo: "A fonte não traz código de centro de custo." },
+      "2":  { usado: false, rotulo: "código e departamento",
+              motivo: "A fonte não traz código de centro de custo." },
+      "3":  { usado: true,  rotulo: "pasta, departamento e centro de custo",
+              motivo: "Usado como restrição de contexto na decisão de cada vínculo." },
+      "4a": { usado: true,  rotulo: "nome normalizado idêntico" },
+      "4b": { usado: true,  rotulo: "expansão de abreviatura, destino único" },
+      "4c": { usado: true,  rotulo: "destino único na modalidade ou na área" },
+      "4d": { usado: true,  rotulo: "sigla operacional com correspondência 1:1" },
+      "5":  { usado: false, rotulo: "manual fundamentada",
+              motivo: "Nenhum vínculo precisou deste nível." }
+    }
+  };
+})(window);
+
+/* ===== v153_fonte_vinculos.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15.3 · FONTE ÚNICA DAS VINCULAÇÕES
+
+   O DEFEITO DA V15.2, RECONHECIDO
+
+   A V15.2 embutiu a tabela de correspondência no HTML e entregou um SQL
+   que gravava a mesma tabela no banco. Duas cópias da mesma verdade:
+   corrigir um vínculo no banco não mudava nada no painel, e um novo
+   build do painel ignorava a correção. Era defeito, não detalhe.
+
+   A CORREÇÃO: UMA FONTE OFICIAL, E O PAINEL CONSULTA ELA
+
+   A fonte oficial é `public.pa_2027_cc_correspondencia`. Quando ela
+   responde, é ela que vale — vínculo por vínculo. A tabela embutida
+   deixa de ser fonte e passa a ser SEMENTE: serve para o painel
+   funcionar antes de a tabela existir, e para que a entrega não
+   dependa de SQL que ninguém executou ainda.
+
+   A precedência é declarada em cada vínculo, e visível no diagnóstico:
+
+     banco      → vínculo que veio da fonte oficial
+     semente    → vínculo que veio da tabela embutida, porque o banco
+                  não tem linha para aquele centro
+     divergente → o banco e a semente discordam; VALE O BANCO, e a
+                  divergência é relatada
+
+   PRECAUÇÃO QUE A ESPECIFICAÇÃO PEDIU
+
+   Correção feita depois não pode ser desfeita por reexecução. Quem
+   garante isso é o SQL, que não sobrescreve linha revisada — mas o
+   painel também não ajuda a esconder: quando o banco diverge da
+   semente, ele diz, em vez de empatar em silêncio.
+
+   O PAINEL NÃO DEPENDE DESTE SQL
+
+   Tabela ausente, vazia, sem permissão ou com erro: o painel usa a
+   semente inteira e registra o motivo. Nenhuma tela quebra e nenhum
+   número desaparece.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var TABELA = "pa_2027_cc_correspondencia";
+
+  var EST = {
+    consultada: false, respondeu: false, fonte: "semente",
+    motivo: "Fonte oficial ainda não consultada.",
+    doBanco: 0, daSemente: 0, divergentes: [], revisados: 0,
+    desconhecidosNoBanco: []
+  };
+
+  function SB() { return raiz.SB || raiz.supabase || null; }
+  function C() { return raiz.CORRESPONDENCIA_V152; }
+
+  /* Normalização idêntica à da tabela embutida, para que as duas
+     pontas casem pela mesma chave. */
+  function chave(s) {
+    var c = C();
+    return c ? c.normalizar(s) : String(s || "").toUpperCase().trim();
+  }
+
+  /* ═══ CONSULTA ═══
+     Só leitura, uma vez por sessão. Falha nunca vira vínculo: vira
+     uso da semente, com o motivo dito. */
+  function consultar() {
+    var sb = SB(), c = C();
+    EST.consultada = true;
+    if (!c) {
+      EST.motivo = "Tabela de correspondência embutida indisponível.";
+      return Promise.resolve(EST);
+    }
+    if (!sb || typeof sb.from !== "function") {
+      EST.fonte = "semente";
+      EST.motivo = "Sem conexão com o banco. Em uso a tabela embutida, inteira.";
+      return Promise.resolve(EST);
+    }
+    return sb.from(TABELA)
+      .select("centro_contabil,pasta_contabil,cc_painel,nivel,criterio,vinculado,revisado")
+      .then(function (r) {
+        if (r && r.error) {
+          var msg = String(r.error.message || "");
+          var inexistente = /does not exist|could not find the table|relation .* does not exist/i.test(msg)
+            || String(r.error.code || "") === "42P01" || String(r.error.code || "") === "PGRST205";
+          EST.fonte = "semente";
+          EST.motivo = inexistente
+            ? "A tabela " + TABELA + " não existe no banco. O painel está usando a "
+              + "tabela embutida, inteira, e NÃO depende desse SQL para funcionar."
+            : "A leitura de " + TABELA + " falhou. Em uso a tabela embutida, inteira.";
+          EST.detalhe = msg.slice(0, 200);
+          return EST;
+        }
+        var linhas = (r && r.data) || [];
+        if (!linhas.length) {
+          EST.fonte = "semente";
+          EST.motivo = "A tabela " + TABELA + " existe e está vazia. O painel está "
+            + "usando a tabela embutida, inteira, e NÃO depende desse SQL para funcionar.";
+          return EST;
+        }
+        aplicar(linhas);
+        return EST;
+      })["catch"](function (e) {
+        EST.fonte = "semente";
+        EST.motivo = "Não foi possível falar com o banco. Em uso a tabela embutida, inteira.";
+        EST.detalhe = String(e && e.message || e).slice(0, 200);
+        return EST;
+      });
+  }
+
+  /* ═══ APLICAÇÃO ═══
+     Reescreve os índices da tabela embutida com o que veio do banco.
+     Centro que o banco não traz continua pela semente. */
+  function aplicar(linhas) {
+    var c = C();
+    var semente = {}, sementePend = {};
+    c.VINCULOS.forEach(function (v) { semente[chave(v.centro)] = v; });
+    c.SEM_VINCULO.forEach(function (v) { sementePend[chave(v.centro)] = v; });
+
+    var vin = [], pend = [], vistos = {};
+    EST.divergentes = []; EST.desconhecidosNoBanco = []; EST.revisados = 0;
+
+    linhas.forEach(function (l) {
+      var centro = String(l.centro_contabil || "").trim();
+      if (!centro) return;
+      var k = chave(centro);
+      vistos[k] = true;
+      if (l.revisado === true) EST.revisados++;
+
+      var antes = semente[k] ? { cc: semente[k].cc, vinculado: true }
+        : (sementePend[k] ? { cc: null, vinculado: false } : null);
+      var agora = { cc: l.cc_painel === null || l.cc_painel === undefined
+        ? null : String(l.cc_painel), vinculado: l.vinculado === true };
+
+      if (antes && (antes.vinculado !== agora.vinculado || antes.cc !== agora.cc)) {
+        EST.divergentes.push({ centro: centro,
+          semente: antes.cc === null ? "pendente" : antes.cc,
+          banco: agora.cc === null ? "pendente" : agora.cc,
+          revisado: l.revisado === true,
+          nota: "O banco é a fonte oficial e prevaleceu." });
+      }
+      if (!antes) EST.desconhecidosNoBanco.push(centro);
+
+      if (agora.vinculado && agora.cc) {
+        vin.push({ centro: centro,
+          pasta: l.pasta_contabil || (semente[k] ? semente[k].pasta : null),
+          cc: agora.cc, nivel: l.nivel || "banco",
+          criterio: l.criterio || "Vínculo da fonte oficial no banco.",
+          origem: "banco", revisado: l.revisado === true });
+      } else {
+        pend.push({ centro: centro,
+          pasta: l.pasta_contabil || (sementePend[k] ? sementePend[k].pasta : null),
+          motivo: l.criterio || "Sem vínculo na fonte oficial.",
+          origem: "banco", revisado: l.revisado === true });
+      }
+    });
+
+    /* O que o banco não cobriu continua pela semente. */
+    var daSemente = 0;
+    c.VINCULOS.forEach(function (v) {
+      if (vistos[chave(v.centro)]) return;
+      var copia = JSON.parse(JSON.stringify(v));
+      copia.origem = "semente";
+      vin.push(copia); daSemente++;
+    });
+    c.SEM_VINCULO.forEach(function (v) {
+      if (vistos[chave(v.centro)]) return;
+      var copia = JSON.parse(JSON.stringify(v));
+      copia.origem = "semente";
+      pend.push(copia); daSemente++;
+    });
+
+    /* Substitui no lugar, preservando a identidade dos arrays que os
+       outros módulos já guardaram por referência. */
+    c.VINCULOS.length = 0;
+    vin.forEach(function (x) { c.VINCULOS.push(x); });
+    c.SEM_VINCULO.length = 0;
+    pend.forEach(function (x) { c.SEM_VINCULO.push(x); });
+    if (typeof c.reindexar === "function") c.reindexar();
+
+    EST.respondeu = true;
+    EST.doBanco = linhas.length;
+    EST.daSemente = daSemente;
+    EST.fonte = daSemente === 0 ? "banco" : "banco+semente";
+    EST.motivo = "Fonte oficial respondeu com " + linhas.length + " centro(s). "
+      + (daSemente ? daSemente + " centro(s) seguem pela tabela embutida, porque o "
+          + "banco não tem linha para eles." : "Nenhum centro precisou da semente.")
+      + (EST.divergentes.length ? " " + EST.divergentes.length + " divergência(s) entre "
+          + "banco e semente — valeu o banco." : "");
+    return EST;
+  }
+
+  function diagnostico() {
+    var c = C();
+    var porOrigem = { banco: 0, semente: 0 };
+    (c ? c.VINCULOS : []).forEach(function (v) {
+      porOrigem[v.origem === "banco" ? "banco" : "semente"]++;
+    });
+    return { tabela: TABELA, consultada: EST.consultada, respondeu: EST.respondeu,
+      fonte: EST.fonte, motivo: EST.motivo, detalhe: EST.detalhe || null,
+      vinculosPorOrigem: porOrigem, revisadosNoBanco: EST.revisados,
+      divergentes: EST.divergentes.slice(),
+      centrosSoNoBanco: EST.desconhecidosNoBanco.slice(),
+      dependeDeSQL: false,
+      notaDependencia: "O painel funciona com a tabela embutida. A fonte oficial no "
+        + "banco, quando existe, prevalece vínculo por vínculo — e a sua ausência "
+        + "não impede nada." };
+  }
+
+  raiz.FONTE_VINCULOS_V153 = {
+    TABELA: TABELA, consultar: consultar, aplicar: aplicar,
+    diagnostico: diagnostico, estado: function () { return EST; }
+  };
+})(window);
+
+/* ===== v152_matrizes.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15.2 · INTEGRAÇÃO DO REALIZADO ÀS MATRIZES, POR CENTRO DE CUSTO
+
+   O QUE ESTE MÓDULO FAZ E O QUE NÃO FAZ
+
+   Faz: pega o realizado contábil por conta e centro de custo, aplica
+   a tabela de correspondência, e disponibiliza o realizado 2026 nas
+   quatro categorias — salários, encargos, rescisões e outros gastos —
+   por centro de custo e por gerência, somando o total mensal e o
+   acumulado.
+
+   Não faz: escrever na matriz. Nenhum salário individual, rubrica,
+   benefício, encargo, provisão, movimentação ou turnover é tocado. A
+   matriz é Orçado 2027; isto é Realizado 2026. São camadas distintas
+   da mesma despesa, e a especificação é explícita: os valores
+   contábeis realizados não substituem o projetado dos colaboradores.
+
+   A IDENTIDADE QUE TEM DE VALER SEMPRE
+
+     vinculado + não vinculado = total oficial da Contabilidade
+
+   É conferida a cada integração, por competência e por categoria. Se
+   não fechar, o módulo diz que não fechou.
+
+   CENTRO COMPARTILHADO NÃO É SOMADO DUAS VEZES
+
+   O painel registra alguns centros em duas gerências — 5039 e 6734. O
+   realizado desses centros é atribuído ao CENTRO, uma vez, e marcado
+   como compartilhado. Ele não entra no total de nenhuma das duas
+   gerências: entra num bloco próprio, visível, para que ninguém o
+   conte duas vezes sem saber. Somá-lo às duas seria duplicar despesa;
+   dividi-lo ao meio seria rateio fictício.
+
+   A GERÊNCIA 9 É ONDE O DOCUMENTO MORA, NÃO QUEM GASTA
+
+   `orcamento_matrizes` guarda o documento consolidado com
+   `gerencia_id = 9`. Isso é endereço de armazenamento. A gerência de
+   cada despesa vem do centro de custo, pela tabela — nunca do
+   `gerencia_id` do registro.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  /* ─── Mapa institucional de gerências ───
+     Não é invenção: é o `GER_POR_ID` que o painel já declara no módulo
+     de Pessoal de Apoio, conferido contra a tabela da especificação.
+
+     ATENÇÃO, ARMADILHA: o sufixo interno das matrizes (g1, g2, …) NÃO
+     é o id institucional. No painel g1 é a Gerência Geral e g2 é a
+     Administrativa, enquanto o id institucional 1 é Administrativa e o
+     2 é Gerência Geral. Usar o sufixo como id trocaria as duas. */
+  var GER_POR_ID = { 1: "Administrativa", 2: "Gerência Geral", 3: "Operações",
+    4: "Esportes", 5: "Manutenção", 6: "RH", 7: "TI",
+    8: "Projetos e Obras", 9: "Projetos e Planejamento", 10: "Comunicação",
+    11: "Associações" };
+  /* Apelidos da especificação que diferem da grafia do painel. */
+  var APELIDOS = { "Gerente Geral": "Gerência Geral", "Recursos Humanos": "RH",
+    "Tecnologia da Informação": "TI", "Obras": "Projetos e Obras",
+    "Planejamento e Desenvolvimento": "Projetos e Planejamento" };
+  var ID_POR_NOME = {};
+  Object.keys(GER_POR_ID).forEach(function (id) { ID_POR_NOME[GER_POR_ID[id]] = Number(id); });
+  Object.keys(APELIDOS).forEach(function (a) { ID_POR_NOME[a] = ID_POR_NOME[APELIDOS[a]]; });
+
+  function idDaGerencia(nome) {
+    if (nome === null || nome === undefined) return null;
+    var v = ID_POR_NOME[String(nome)];
+    return v === undefined ? null : v;
+  }
+
+  /* Confere o mapa contra o que o painel efetivamente usa. Divergência
+     é relatada, não corrigida por conta própria. */
+  function conferirGerencias() {
+    var p = raiz.PESSOAL;
+    var o = { ok: true, doPainel: [], semId: [], semMatriz: [], divergencias: [] };
+    if (!p || !p.PES) { o.ok = false; o.motivo = "Motor de pessoal indisponível."; return o; }
+    (p.PES.gerencias || []).forEach(function (g) {
+      var id = idDaGerencia(g.nome);
+      o.doPainel.push({ nome: g.nome, sufixo: g.id, idInstitucional: id,
+        semMatriz: !!g.semMatriz, ccs: (g.ccs || []).length });
+      if (id === null) o.semId.push(g.nome);
+      if (g.semMatriz) o.semMatriz.push(g.nome);
+      if (id !== null && String(g.id) === "g" + id && GER_POR_ID[id] !== g.nome) {
+        o.divergencias.push({ nome: g.nome, sufixo: g.id,
+          nota: "O sufixo interno coincide com um id institucional de outra gerência." });
+      }
+    });
+    if (o.semId.length) o.ok = false;
+    return o;
+  }
+
+  function C() { return raiz.CORRESPONDENCIA_V152; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+  var CATEGORIAS = [45, 46, 47, 48];
+
+  /* Centros de custo do painel, com as gerências em que aparecem. */
+  function ccsDoPainel() {
+    var p = raiz.PESSOAL, mapa = {};
+    if (!p || !p.PES) return mapa;
+    (p.PES.gerencias || []).forEach(function (g) {
+      if (g.semMatriz) return;
+      (g.ccs || []).forEach(function (cc) {
+        var k = String(cc.numero);
+        if (!mapa[k]) mapa[k] = { cc: k, nome: cc.nome, gerencias: [] };
+        if (mapa[k].gerencias.indexOf(g.nome) < 0) mapa[k].gerencias.push(g.nome);
+      });
+    });
+    return mapa;
+  }
+
+  var EST = { pronto: false };
+
+  function zeroCat() {
+    var o = { total: 0 };
+    CATEGORIAS.forEach(function (L) { o[L] = 0; });
+    return o;
+  }
+  function soma(alvo, L, v) {
+    alvo[L] = r2((alvo[L] || 0) + v);
+    alvo.total = r2(alvo.total + v);
+  }
+
+  function integrar(doc) {
+    var corr = C(), ccs = ccsDoPainel();
+    var out = { ok: false, competencias: [], porCC: {}, porGerencia: {},
+      compartilhados: {}, naoVinculados: {}, desconhecidos: [],
+      totais: zeroCat(), totalVinculado: zeroCat(), totalNaoVinculado: zeroCat(),
+      conferencia: {}, fecha: null, avisos: [] };
+
+    if (!corr) { out.motivo = "Tabela de correspondência indisponível."; return out; }
+    if (!doc || !doc.competencias) { out.motivo = "Documento sem competências."; return out; }
+
+    Object.keys(doc.competencias).sort().forEach(function (comp) {
+      var no = doc.competencias[comp];
+      if (!no || !no.detalhe) {
+        out.avisos.push("Competência " + comp + " sem detalhe por centro de custo.");
+        return;
+      }
+      out.competencias.push(comp);
+
+      Object.keys(no.detalhe).forEach(function (chave) {
+        var d = no.detalhe[chave];
+        if (!d) return;
+        var v = corr.resolver(d.centro);
+
+        /* linhas da competência deste centro, por categoria */
+        var linhas = d.linhas || {};
+        CATEGORIAS.forEach(function (L) {
+          var val = linhas[L] !== undefined ? Number(linhas[L]) : Number(linhas[String(L)]);
+          if (val === undefined || val === null || !isFinite(val) || val === 0) return;
+          soma(out.totais, L, val);
+
+          if (!v.ok) {
+            var alvo = out.naoVinculados[d.centro];
+            if (!alvo) {
+              alvo = out.naoVinculados[d.centro] = { centro: d.centro, pasta: d.pasta,
+                estado: v.estado, motivo: v.motivo, porCompetencia: {} };
+              CATEGORIAS.forEach(function (x) { alvo[x] = 0; });
+              alvo.total = 0;
+            }
+            soma(alvo, L, val);
+            alvo.porCompetencia[comp] = r2((alvo.porCompetencia[comp] || 0) + val);
+            soma(out.totalNaoVinculado, L, val);
+            if (v.estado === "desconhecido" && out.desconhecidos.indexOf(d.centro) < 0) {
+              out.desconhecidos.push(d.centro);
+            }
+            return;
+          }
+
+          /* vinculado: o valor vai para o CENTRO, uma única vez */
+          var info = ccs[v.cc] || { cc: v.cc, nome: null, gerencias: [] };
+          var reg = out.porCC[v.cc];
+          if (!reg) {
+            reg = out.porCC[v.cc] = { cc: v.cc, nomePainel: info.nome,
+              centroContabil: d.centro, pasta: d.pasta, nivel: v.nivel,
+              criterio: v.criterio, gerencias: info.gerencias.slice(),
+              compartilhado: info.gerencias.length > 1, porCompetencia: {},
+              centrosContabeis: [] };
+            CATEGORIAS.forEach(function (x) { reg[x] = 0; });
+            reg.total = 0;
+          }
+          if (reg.centrosContabeis.indexOf(d.centro) < 0) reg.centrosContabeis.push(d.centro);
+          soma(reg, L, val);
+          reg.porCompetencia[comp] = r2((reg.porCompetencia[comp] || 0) + val);
+          soma(out.totalVinculado, L, val);
+
+          /* agregação por gerência, SEM compartilhado */
+          if (reg.compartilhado) {
+            var sh = out.compartilhados[v.cc];
+            if (!sh) {
+              sh = out.compartilhados[v.cc] = { cc: v.cc, nome: info.nome,
+                gerencias: info.gerencias.slice() };
+              CATEGORIAS.forEach(function (x) { sh[x] = 0; });
+              sh.total = 0;
+            }
+            soma(sh, L, val);
+            return;
+          }
+          var gnome = info.gerencias[0] || "(sem gerência no cadastro)";
+          var g = out.porGerencia[gnome];
+          if (!g) {
+            g = out.porGerencia[gnome] = { gerencia: gnome,
+              gerenciaId: idDaGerencia(gnome), centros: [], porCompetencia: {} };
+            CATEGORIAS.forEach(function (x) { g[x] = 0; });
+            g.total = 0;
+          }
+          if (g.centros.indexOf(v.cc) < 0) g.centros.push(v.cc);
+          soma(g, L, val);
+          g.porCompetencia[comp] = r2((g.porCompetencia[comp] || 0) + val);
+        });
+      });
+    });
+
+    /* ═══ CONFERÊNCIA: vinculado + não vinculado = total ═══ */
+    var ok = true;
+    CATEGORIAS.concat(["total"]).forEach(function (k) {
+      var t = out.totais[k] || 0, a = out.totalVinculado[k] || 0,
+        b = out.totalNaoVinculado[k] || 0;
+      var fecha = Math.abs(t - (a + b)) < 0.005;
+      out.conferencia[k] = { total: r2(t), vinculado: r2(a), naoVinculado: r2(b),
+        diferenca: r2(t - (a + b)), fecha: fecha };
+      if (!fecha) ok = false;
+    });
+
+    /* gerências + compartilhados + não vinculados = total */
+    var somaGer = 0;
+    Object.keys(out.porGerencia).forEach(function (k) { somaGer += out.porGerencia[k].total; });
+    var somaComp = 0;
+    Object.keys(out.compartilhados).forEach(function (k) { somaComp += out.compartilhados[k].total; });
+    out.conferenciaGerencial = {
+      gerencias: r2(somaGer), compartilhados: r2(somaComp),
+      naoVinculado: r2(out.totalNaoVinculado.total),
+      soma: r2(somaGer + somaComp + out.totalNaoVinculado.total),
+      total: r2(out.totais.total),
+      fecha: Math.abs(somaGer + somaComp + out.totalNaoVinculado.total - out.totais.total) < 0.005
+    };
+    if (!out.conferenciaGerencial.fecha) ok = false;
+
+    out.fecha = ok;
+    out.ok = out.competencias.length > 0;
+    out.cobertura = {
+      centrosVinculados: Object.keys(out.porCC).length,
+      centrosNaoVinculados: Object.keys(out.naoVinculados).length,
+      valorVinculado: r2(out.totalVinculado.total),
+      valorNaoVinculado: r2(out.totalNaoVinculado.total),
+      percentualValor: out.totais.total ? r2(100 * out.totalVinculado.total / out.totais.total) : null
+    };
+
+    /* centros do painel sem lançamento: ausência, não zero */
+    out.semRealizado = Object.keys(ccs).filter(function (k) { return !out.porCC[k]; })
+      .map(function (k) {
+        return { cc: k, nome: ccs[k].nome, gerencias: ccs[k].gerencias,
+          nota: "Sem lançamento contábil de pessoal nas competências carregadas. "
+              + "Ausência de lançamento não é zero de despesa." };
+      });
+
+    EST = out;
+    EST.pronto = true;
+    return out;
+  }
+
+  function realizadoDoCC(num) {
+    if (!EST.pronto) return null;
+    return EST.porCC[String(num)] || null;
+  }
+  function realizadoDaGerencia(nome) {
+    if (!EST.pronto) return null;
+    return EST.porGerencia[String(nome)] || null;
+  }
+
+  raiz.MATRIZES_V152 = {
+    GER_POR_ID: GER_POR_ID, APELIDOS: APELIDOS, CATEGORIAS: CATEGORIAS,
+    idDaGerencia: idDaGerencia, conferirGerencias: conferirGerencias,
+    ccsDoPainel: ccsDoPainel, integrar: integrar,
+    realizadoDoCC: realizadoDoCC, realizadoDaGerencia: realizadoDaGerencia,
+    estado: function () { return EST; }
+  };
+  /* Nome anterior preservado para quem já o consumia. */
+  raiz.MATRIZES_V15 = raiz.MATRIZES_V152;
+})(window);
+
+/* ===== v152_derivacao.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15.2 · DERIVAÇÃO DAS LINHAS 45 A 48 DO PROJETADO 2027
+
+   O PROBLEMA ERA DE ORIGEM, NÃO DE ORÇAMENTO
+
+   A linha 44 vinha de um ADAPTADOR que lê as nove matrizes vivas
+   (`PESSOAL.totaisSogipa().projetado`). As linhas 45 a 48 não tinham
+   peça nem adaptador: caíam na projeção da BASE, que é a referência
+   2026 importada multiplicada pelo indexador.
+
+   Duas réguas diferentes medindo a mesma despesa. Os R$ 475.004,82
+   nunca foram um furo de orçamento: eram a distância entre as duas
+   réguas.
+
+   A CORREÇÃO É DERIVAR AS QUATRO FILHAS DA MESMA FONTE
+
+   O motor de pessoal já guarda a decomposição por natureza em todos
+   os três componentes do projetado — não foi preciso inventar nada:
+
+     colaborador  { salarioBase, rubricas{adicional|benefício},
+                    encargos, provisões }
+     movimentação { salario, adicionais, encargos, beneficios,
+                    quantidade, sinal, mesInicio }
+     turnover     { rescisao, encargos, provisoes }
+
+   Então cada centavo do projetado tem natureza conhecida, e o destino
+   de cada natureza é o que a própria contabilidade da SOGIPA usa —
+   lido conta por conta do plano de contas na importação desta mesma
+   família de entregas:
+
+     linha 45 Salários      ← salário-base + adicionais        (4.1.01.01)
+     linha 46 Encargos      ← encargos + provisões de 13º/férias (4.1.01.02)
+     linha 47 Rescisões     ← rescisão do turnover              (4.1.01.03)
+     linha 48 Outros gastos ← benefícios                        (4.1.01.04)
+
+   A IDENTIDADE PASSA A SER EXATA POR CONSTRUÇÃO
+
+     projetado = base + movAno + turnover
+
+     base    = Σ (salário+adicionais) + Σ encargos + Σ provisões + Σ benefícios
+     movAno  = Σ (salário+adicionais) + Σ encargos + Σ benefícios   das movimentações
+     turnover= Σ rescisão + Σ (encargos + provisões)                do turnover
+
+     45 + 46 + 47 + 48 ≡ projetado
+
+   Nenhum percentual arbitrário, nenhuma distribuição proporcional,
+   nenhum uso do realizado de 2026, nenhum aumento ou redução do
+   orçamento. A soma fecha porque as parcelas são as mesmas — e quando
+   não fechar, este módulo RECUSA a derivação em vez de publicar uma
+   soma que não corresponde às suas partes.
+
+   O DISSÍDIO É RESPEITADO ONDE O MOTOR O APLICA
+
+   Com dissídio ativo o motor soma o anual competência a competência
+   e reajusta a base salarial, os encargos sobre ela e as provisões —
+   os benefícios não. A decomposição espelha isso mês a mês, usando as
+   funções do próprio motor (`fatorDissidio`, `pctEncargos`,
+   `baseSalarial`), e confere colaborador por colaborador que a soma
+   das naturezas é igual a `custoMensalOrcadoMes`. Se divergir em um
+   centavo, a derivação é recusada.
+
+   ESTE MÓDULO NÃO ESCREVE NA MATRIZ. Ele lê e decompõe.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var TOL = 0.005;              /* meio centavo */
+  var DESTINO = { salario: 45, adicionais: 45, encargos: 46, provisoes: 46,
+    rescisao: 47, beneficios: 48 };
+
+  function P() { return raiz.PESSOAL; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  /* ─── decomposição de um colaborador num mês ───
+     A soma das naturezas tem de reproduzir `custoMensalOrcadoMes`. */
+  function decomporColaboradorMes(p, col, mes) {
+    var f = p.fatorDissidio(mes);
+    var benef = p.somaRubricas(col) - p.somaRubricas(col, ["adicional"]);
+    var o;
+    if (f === 1) {
+      o = { salario: (col.salarioBase || 0) + p.somaRubricas(col, ["adicional"]),
+        beneficios: benef, encargos: p.encargos(col),
+        provisoes: p.somaProvisoes(col) / p.mesesOrc() };
+    } else {
+      /* Com reajuste o motor ignora o encargo informado e recalcula
+         sobre a base reajustada. A decomposição faz o mesmo, senão a
+         soma não reproduz o total do motor. */
+      var b = p.baseSalarial(col) * f;
+      o = { salario: b, beneficios: benef, encargos: b * p.pctEncargos(),
+        provisoes: p.somaProvisoes(col) * f / p.mesesOrc() };
+    }
+    o.soma = o.salario + o.beneficios + o.encargos + o.provisoes;
+    o.referencia = p.custoMensalOrcadoMes(col, mes);
+    o.confere = Math.abs(o.soma - o.referencia) < 0.0000001;
+    return o;
+  }
+
+  /* ─── decomposição de um colaborador no exercício ─── */
+  function decomporColaborador(p, col) {
+    var o = { salario: 0, beneficios: 0, encargos: 0, provisoes: 0,
+      soma: 0, referencia: 0, confere: true, meses: 0 };
+    if (!p.dissidioAtivo()) {
+      var m = p.mesesOrc();
+      o.salario = ((col.salarioBase || 0) + p.somaRubricas(col, ["adicional"])) * m;
+      o.beneficios = (p.somaRubricas(col) - p.somaRubricas(col, ["adicional"])) * m;
+      o.encargos = p.encargos(col) * m;
+      o.provisoes = p.somaProvisoes(col);
+      o.meses = m;
+      o.referencia = p.custoAnual(col);
+    } else {
+      var i, d;
+      for (i = 1; i <= p.mesesOrc(); i++) {
+        d = decomporColaboradorMes(p, col, i);
+        o.salario += d.salario; o.beneficios += d.beneficios;
+        o.encargos += d.encargos; o.provisoes += d.provisoes;
+        o.referencia += d.referencia;
+        o.meses++;
+      }
+    }
+    o.soma = o.salario + o.beneficios + o.encargos + o.provisoes;
+    o.confere = Math.abs(o.soma - o.referencia) < 0.0001;
+    return o;
+  }
+
+  /* ─── decomposição de uma movimentação no exercício ───
+     Espelha `movImpactoMensal` × `mesesRestantes`, por natureza. */
+  function decomporMovimentacao(p, m) {
+    var basePlus = (m.salario || 0) + (m.adicionais || 0);
+    var enc = (m.encargos !== null && m.encargos !== undefined)
+      ? m.encargos : basePlus * p.pctEncargos();
+    var fator = (m.quantidade || 1) * (m.sinal || 1) * p.mesesRestantes(m);
+    var o = { salario: basePlus * fator, encargos: enc * fator,
+      beneficios: (m.beneficios || 0) * fator, provisoes: 0 };
+    o.soma = o.salario + o.encargos + o.beneficios;
+    o.referencia = p.movImpactoAno(m);
+    o.confere = Math.abs(o.soma - o.referencia) < 0.0000001;
+    return o;
+  }
+
+  /* ─── decomposição do turnover de uma gerência ─── */
+  function decomporTurnover(p, g) {
+    var t = p.turnoverTot(g);
+    var o = { rescisao: t.rescisao, encargos: t.encargos, provisoes: t.provisoes };
+    o.soma = o.rescisao + o.encargos + o.provisoes;
+    o.referencia = t.total;
+    /* `total` pode ter sido informado e divergir das três parcelas; é
+       conferido e relatado, nunca ajustado. */
+    o.confere = Math.abs(o.soma - o.referencia) < TOL;
+    return o;
+  }
+
+  /* ═══ DERIVAÇÃO COMPLETA ═══ */
+  function derivar() {
+    var p = P();
+    var out = { ok: false, linhas: {}, componentes: {}, conferencias: [],
+      porGerencia: {}, divergencias: [], projetado: null, soma: null,
+      residuo: null, pessoas: 0, movimentacoes: 0, turnovers: 0 };
+    if (!p || !p.PES || typeof p.totaisSogipa !== "function") {
+      out.motivo = "Motor de pessoal indisponível nesta sessão.";
+      return out;
+    }
+
+    var comp = { salario: 0, adicionais: 0, beneficios: 0, encargos: 0,
+      provisoes: 0, rescisao: 0, movSalario: 0, movEncargos: 0, movBeneficios: 0,
+      turnEncargos: 0, turnProvisoes: 0 };
+
+    (p.PES.gerencias || []).forEach(function (g) {
+      if (g.semMatriz) return;
+      var ger = { gerencia: g.nome, 45: 0, 46: 0, 47: 0, 48: 0, total: 0,
+        pessoas: 0, ccs: 0 };
+
+      (g.ccs || []).forEach(function (cc) {
+        ger.ccs++;
+        (cc.colaboradores || []).forEach(function (col) {
+          var d = decomporColaborador(p, col);
+          out.pessoas++; ger.pessoas++;
+          comp.salario += d.salario;
+          comp.beneficios += d.beneficios;
+          comp.encargos += d.encargos;
+          comp.provisoes += d.provisoes;
+          ger[45] += d.salario;
+          ger[46] += d.encargos + d.provisoes;
+          ger[48] += d.beneficios;
+          if (!d.confere) {
+            out.divergencias.push({ tipo: "colaborador",
+              matricula: col.matricula || null, cc: cc.numero,
+              soma: r2(d.soma), referencia: r2(d.referencia) });
+          }
+        });
+        (cc.movimentacoes || []).forEach(function (m) {
+          var d = decomporMovimentacao(p, m);
+          out.movimentacoes++;
+          comp.movSalario += d.salario;
+          comp.movEncargos += d.encargos;
+          comp.movBeneficios += d.beneficios;
+          ger[45] += d.salario;
+          ger[46] += d.encargos;
+          ger[48] += d.beneficios;
+          if (!d.confere) {
+            out.divergencias.push({ tipo: "movimentacao", cc: cc.numero,
+              soma: r2(d.soma), referencia: r2(d.referencia) });
+          }
+        });
+      });
+
+      var tn = decomporTurnover(p, g);
+      out.turnovers++;
+      comp.rescisao += tn.rescisao;
+      comp.turnEncargos += tn.encargos;
+      comp.turnProvisoes += tn.provisoes;
+      ger[47] += tn.rescisao;
+      ger[46] += tn.encargos + tn.provisoes;
+      if (!tn.confere) {
+        out.divergencias.push({ tipo: "turnover", gerencia: g.nome,
+          soma: r2(tn.soma), referencia: r2(tn.referencia),
+          nota: "As três parcelas do turnover não reproduzem o total informado." });
+      }
+
+      ger.total = ger[45] + ger[46] + ger[47] + ger[48];
+      out.porGerencia[g.nome] = ger;
+    });
+
+    out.linhas[45] = comp.salario + comp.movSalario;
+    out.linhas[46] = comp.encargos + comp.provisoes + comp.movEncargos
+                   + comp.turnEncargos + comp.turnProvisoes;
+    out.linhas[47] = comp.rescisao;
+    out.linhas[48] = comp.beneficios + comp.movBeneficios;
+    out.componentes = comp;
+
+    var t = p.totaisSogipa();
+    out.projetado = t ? t.projetado : null;
+    out.soma = out.linhas[45] + out.linhas[46] + out.linhas[47] + out.linhas[48];
+    out.residuo = out.projetado === null ? null : r2(out.soma - out.projetado);
+
+    /* ═══ A GUARDA ═══
+       Se a soma das quatro filhas não reproduz o projetado, a
+       derivação NÃO é publicada. Publicar uma decomposição que não
+       fecha seria trocar um problema visível por um invisível. */
+    if (out.projetado === null) {
+      out.motivo = "O motor de pessoal não publicou o projetado. Nada derivado.";
+      return out;
+    }
+    if (Math.abs(out.soma - out.projetado) > TOL) {
+      out.motivo = "A soma das quatro naturezas (" + r2(out.soma) + ") não reproduz o "
+        + "projetado publicado (" + r2(out.projetado) + "). Resíduo de "
+        + out.residuo + ". A derivação foi RECUSADA: há componente do projetado "
+        + "que esta decomposição não alcança, e ele precisa ser identificado "
+        + "antes de a DRE passar a usar as filhas derivadas.";
+      return out;
+    }
+    if (out.divergencias.length) {
+      out.motivo = "Há " + out.divergencias.length + " registro(s) cuja soma por "
+        + "natureza não reproduz o próprio total. A derivação foi RECUSADA.";
+      return out;
+    }
+
+    out.ok = true;
+    return out;
+  }
+
+  /* ═══ REGISTRO DOS ADAPTADORES NA DRE ═══
+
+     As filhas passam a ter adaptador, como a 44 já tinha. `lerAdaptador`
+     recebe reais e divide por mil uma única vez — então aqui se devolve
+     reais, igual ao adaptador da linha 44.
+
+     A BASE não é apagada: ela continua na tabela importada e segue
+     disponível para comparação. O que muda é a PRECEDÊNCIA — a DRE
+     passa a preferir a mesma fonte que alimenta a linha 44.
+
+     Idempotente: registrar duas vezes não cria dois adaptadores. */
+  var ESTADO = { registrado: false, cache: null, em: null };
+
+  function derivacaoAtual() {
+    if (ESTADO.cache && ESTADO.em === assinatura()) return ESTADO.cache;
+    ESTADO.cache = derivar();
+    ESTADO.em = assinatura();
+    return ESTADO.cache;
+  }
+  /* Assinatura grosseira do estado da matriz, para não recalcular a
+     derivação inteira a cada leitura de linha e ainda assim refletir
+     edição feita na sessão. */
+  function assinatura() {
+    var p = P();
+    if (!p || typeof p.totaisSogipa !== "function") return "sem-motor";
+    var t = p.totaisSogipa();
+    return [t ? t.projetado : null, p.dissidioAtivo() ? p.DISSIDIO.percentual : 0,
+      p.dissidioAtivo() ? p.DISSIDIO.competencia : 0, p.mesesOrc()].join("|");
+  }
+
+  var ROTULOS = { 45: "Salários", 46: "Encargos sociais",
+    47: "Rescisões contratuais", 48: "Outros gastos com pessoal" };
+  var NOTAS = {
+    45: "Salário-base e adicionais das nove matrizes, mais a parcela salarial "
+      + "das movimentações planejadas. Mesma fonte da linha 44.",
+    46: "Encargos e provisões de 13º e férias das matrizes, mais os encargos "
+      + "das movimentações e os encargos e provisões do turnover. A "
+      + "contabilidade lança provisão em encargos, não em salários.",
+    47: "Rescisões do turnover registrado nas matrizes. Zero aqui é ausência "
+      + "de registro de turnover, não previsão de nenhuma rescisão.",
+    48: "Benefícios das matrizes mais a parcela de benefícios das "
+      + "movimentações planejadas."
+  };
+
+  function registrar() {
+    var D = raiz.DRE_CONSOLIDADA;
+    if (!D || !Array.isArray(D.ADAPTADORES)) {
+      return { ok: false, motivo: "DRE Consolidada indisponível ou sem ADAPTADORES." };
+    }
+    if (ESTADO.registrado) return { ok: true, jaRegistrado: true };
+
+    var existentes = {};
+    D.ADAPTADORES.forEach(function (a) { existentes[a.linha] = true; });
+
+    var criados = [];
+    [45, 46, 47, 48].forEach(function (linha) {
+      if (existentes[linha]) return;      /* nunca sobrescreve adaptador alheio */
+      D.ADAPTADORES.push({
+        linha: linha, nome: ROTULOS[linha], gerencia: "Todas as gerências",
+        natureza: "Despesa",
+        ler: function () {
+          var d = derivacaoAtual();
+          if (!d || !d.ok) return null;   /* recusada → a DRE volta à BASE */
+          /* Espelha a guarda do adaptador da linha 44, que devolve nulo
+             quando o projetado é zero ou ausente. Sem isso, antes de as
+             matrizes carregarem, a 44 cairia na BASE e as filhas
+             publicariam zero — a DRE mostraria um total sem parcelas.
+             A guarda é sobre a PEÇA inteira, não sobre a linha: uma
+             filha legitimamente zero, como Rescisões sem turnover
+             registrado, continua publicando zero. */
+          if (!d.projetado) return null;
+          var v = d.linhas[linha];
+          if (v === null || v === undefined || !isFinite(v)) return null;
+          return { orcado2027: v, curva2027: null, nota: NOTAS[linha] };
+        }
+      });
+      criados.push(linha);
+    });
+
+    ESTADO.registrado = true;
+    return { ok: true, criados: criados,
+      naoCriados: [45, 46, 47, 48].filter(function (l) { return existentes[l]; }) };
+  }
+
+  raiz.DERIVACAO_V152 = {
+    DESTINO: DESTINO, TOL: TOL,
+    decomporColaborador: decomporColaborador,
+    decomporColaboradorMes: decomporColaboradorMes,
+    decomporMovimentacao: decomporMovimentacao,
+    decomporTurnover: decomporTurnover,
+    derivar: derivar, derivacaoAtual: derivacaoAtual, registrar: registrar,
+    estado: function () { return ESTADO; }
+  };
+})(window);
+
+/* ===== v15_conciliacao.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15 · CONCILIAÇÃO DA LINHA 44 CONTRA AS LINHAS 45 A 48
+
+   O PROBLEMA, DITO COM PRECISÃO
+
+   No Orçado 2027 a linha 44 vale R$ 21.649.906,22 e a soma das suas
+   quatro filhas vale R$ 21.174.901,40. A diferença é R$ 475.004,82.
+
+   A CAUSA É ESTRUTURAL, E ESTÁ NO CÓDIGO
+
+   A linha 44 é servida por um ADAPTADOR que lê
+   `PESSOAL.totaisSogipa().projetado` — as nove matrizes vivas, com
+   encargos e provisões. As linhas 45 a 48 NÃO têm ponte nem
+   adaptador: caem na PROJEÇÃO DA BASE, que é a referência 2026
+   importada multiplicada pelo indexador.
+
+   Ou seja: as quatro filhas não são uma decomposição da linha 44.
+   São outra medição da mesma despesa, feita em outra data, por outra
+   fonte. Esperar que somem o mesmo número é esperar que duas réguas
+   diferentes dêem a mesma marca.
+
+   POR ISSO NÃO SE RATEIA
+
+   Rateio proporcional, sobra em "Outros gastos" ou substituição do
+   total da peça pela soma das referências antigas — qualquer dos
+   três faria o número fechar e a informação desaparecer. O que este
+   módulo faz é o contrário: alinha cada componente da peça à filha
+   que o recebe na contabilidade e mostra a diferença componente a
+   componente, com a soma das diferenças igual à diferença total.
+
+   O ALINHAMENTO NÃO É PALPITE — VEIO DO PLANO DE CONTAS
+
+   A importação contábil desta mesma entrega leu as 23 contas de
+   pessoal do plano de contas da SOGIPA e a família de cada uma:
+
+     4.1.01.01 → linha 45   salários, horas extras, quinquênio,
+                            quebra de caixa, comissões
+     4.1.01.02 → linha 46   FGTS, PIS, previdência E AS PROVISÕES
+                            (13º, férias e encargos sobre elas)
+     4.1.01.03 → linha 47   rescisões
+     4.1.01.04 → linha 48   assistência médica, alimentação, VT,
+                            uniformes, EPIs, seguro de vida,
+                            estagiários, recrutamento, treinamento
+
+   A segunda linha resolve um ponto cego que a auditoria da matriz
+   consolidada registrou em aberto, valendo R$ 1.262,9 mil ao ano:
+   as provisões de 13º e 1/3 de férias são lançadas em ENCARGOS, não
+   em salários e não rateadas.
+
+   O COMPONENTE SEM DESTINO ENTRE AS QUATRO FILHAS
+
+   Alinhados os cinco componentes da peça às quatro filhas, sobra um
+   que não tem filha correspondente: o IMPACTO ANUAL DAS
+   MOVIMENTAÇÕES planejadas para 2027 (`movAno`). Ele existe porque a
+   matriz planeja admissões e desligamentos com mês de início; a
+   Base, que é 2026 projetado, não tem onde guardá-lo. É componente
+   legítimo da linha 44 e não é, hoje, parcela de nenhuma das quatro.
+
+   Este módulo mede. Ele não decide o que fazer com a diferença, e
+   não escreve em linha nenhuma da DRE.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var LINHA = 44, FILHAS = [45, 46, 47, 48];
+
+  function P() { return raiz.PESSOAL; }
+  function D() { return raiz.DRE_CONSOLIDADA; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  /* ═══ DECOMPOSIÇÃO DA PEÇA ═══
+
+     Percorre as nove matrizes colaborador por colaborador e separa o
+     que a agregação do motor já soma junto. Usa exclusivamente as
+     funções do próprio motor de pessoal — nenhuma fórmula nova.
+
+     `mesesOrc` é o número de meses do exercício que a matriz usa; o
+     anual de cada componente é o mensal × meses, exatamente como
+     `custoAnual` faz. As provisões já são anuais na matriz. */
+  function decomporPeca() {
+    var p = P();
+    if (!p || !p.PES || typeof p.somaRubricas !== "function") {
+      return { ok: false, motivo: "Motor de pessoal indisponível nesta sessão." };
+    }
+    var meses = typeof p.mesesOrc === "function" ? p.mesesOrc() : null;
+    if (!meses) return { ok: false, motivo: "Número de meses do exercício indisponível." };
+
+    var o = { ok: true, meses: meses, pessoas: 0, ccs: 0,
+      salarioMensal: 0, adicionaisMensal: 0, beneficiosMensal: 0, encargosMensal: 0,
+      salario: 0, adicionais: 0, beneficios: 0, encargos: 0, provisoes: 0,
+      movAno: 0, turnover: 0 };
+
+    (p.PES.gerencias || []).forEach(function (g) {
+      if (g.semMatriz) return;
+      (g.ccs || []).forEach(function (cc) {
+        o.ccs++;
+        (cc.colaboradores || []).forEach(function (c) {
+          o.pessoas++;
+          var sal = c.salarioBase || 0;
+          var adic = p.somaRubricas(c, ["adicional"]);
+          var todas = p.somaRubricas(c);
+          var benef = todas - adic;
+          var enc = p.encargos(c);
+          o.salarioMensal += sal;
+          o.adicionaisMensal += adic;
+          o.beneficiosMensal += benef;
+          o.encargosMensal += enc;
+          o.provisoes += p.somaProvisoes(c);
+        });
+        (cc.movimentacoes || []).forEach(function (m) { o.movAno += p.movImpactoAno(m); });
+      });
+      o.turnover += p.turnoverTot(g).total;
+    });
+
+    o.salario = o.salarioMensal * meses;
+    o.adicionais = o.adicionaisMensal * meses;
+    o.beneficios = o.beneficiosMensal * meses;
+    o.encargos = o.encargosMensal * meses;
+
+    /* Soma dos componentes contra o total que o motor publica. Com
+       dissídio ativo o anual do motor é somado competência a
+       competência, então a diferença é o EFEITO DISSÍDIO — premissa
+       declarada do painel, não resíduo inexplicado. */
+    var t = p.totaisSogipa();
+    o.baseDoMotor = t ? t.base : null;
+    o.projetadoDoMotor = t ? t.projetado : null;
+    o.somaComponentes = o.salario + o.adicionais + o.beneficios + o.encargos + o.provisoes;
+    o.efeitoDissidio = (o.baseDoMotor === null) ? null : r2(o.baseDoMotor - o.somaComponentes);
+    o.dissidio = typeof p.rotuloDissidio === "function" ? p.rotuloDissidio() : null;
+
+    /* Conferência de fechamento: base + movAno + turnover = projetado */
+    o.fecha = (o.projetadoDoMotor === null) ? null :
+      Math.abs((o.baseDoMotor + o.movAno + o.turnover) - o.projetadoDoMotor) < 0.01;
+    return o;
+  }
+
+  /* ═══ LADO DA BASE ═══
+     Lido pela cadeia de resolução oficial da DRE, com a fonte que
+     ela própria declara. A DRE trabalha em R$ mil; aqui se converte
+     para reais uma única vez, para comparar com a matriz. */
+  function lerBase() {
+    var d = D();
+    if (!d || typeof d.valorLinha !== "function") {
+      return { ok: false, motivo: "DRE Consolidada indisponível nesta sessão." };
+    }
+    var o = { ok: true, filhas: {}, soma: 0, fontes: {}, incompleta: [] };
+    FILHAS.forEach(function (id) {
+      var v = d.valorLinha(id, "orcado2027") || {};
+      var mil = (v.valor === null || v.valor === undefined || !isFinite(v.valor)) ? null : Number(v.valor);
+      o.filhas[id] = mil === null ? null : mil * 1000;
+      o.fontes[id] = v.fonte || null;
+      if (mil === null) o.incompleta.push(id);
+      else o.soma += mil * 1000;
+    });
+    var v44 = d.valorLinha(LINHA, "orcado2027") || {};
+    o.linha44 = (v44.valor === null || v44.valor === undefined) ? null : Number(v44.valor) * 1000;
+    o.fonte44 = v44.fonte || null;
+    o.somaMil = o.soma / 1000;
+    return o;
+  }
+
+  /* ═══ CONCILIAÇÃO ═══
+
+     Cada linha da tabela abaixo é um par: o componente da matriz e a
+     filha que o recebe na contabilidade. `movAno` entra sem par, com
+     a filha declarada como ausente — que é o achado, não um erro de
+     preenchimento. */
+  function conciliar() {
+    var pec = decomporPeca();
+    var bas = lerBase();
+    var out = { ok: false, peca: pec, base: bas, pares: [], diferenca: null,
+      somaDasDiferencas: null, fecha: null, observacoes: [] };
+
+    if (!pec.ok) { out.motivo = pec.motivo; return out; }
+    if (!bas.ok) { out.motivo = bas.motivo; return out; }
+    if (bas.incompleta.length) {
+      out.observacoes.push("Sem valor de Base para " +
+        bas.incompleta.map(function (i) { return "linha " + i; }).join(", ") +
+        ". A conciliação fica parcial até o banco responder.");
+    }
+
+    var pares = [
+      { filha: 45, rotulo: "Salários",
+        componentes: ["salário-base", "adicionais"],
+        peca: pec.salario + pec.adicionais,
+        nota: "Quinquênio, quebra de caixa, insalubridade, comissão e gratificação são "
+            + "adicionais e vão para a 45, como as contas 4.1.01.01 da contabilidade." },
+      { filha: 46, rotulo: "Encargos sociais",
+        componentes: ["encargos", "provisões de 13º e férias"],
+        peca: pec.encargos + pec.provisoes,
+        nota: "A contabilidade lança as provisões em 4.1.01.02, junto dos encargos. "
+            + "É o que fecha o ponto cego da alocação das provisões." },
+      { filha: 47, rotulo: "Rescisões contratuais",
+        componentes: ["turnover"],
+        peca: pec.turnover,
+        nota: "O turnover das matrizes é a rescisão projetada. Matriz sem turnover "
+            + "registrado responde zero — e zero aqui é ausência de registro, não "
+            + "previsão de nenhuma rescisão no exercício." },
+      { filha: 48, rotulo: "Outros gastos com pessoal",
+        componentes: ["benefícios"],
+        peca: pec.beneficios,
+        nota: "VT, alimentação, assistência, seguro, uniformes e EPIs — contas 4.1.01.04." },
+      { filha: null, rotulo: "Movimentações planejadas de 2027",
+        componentes: ["movAno"],
+        peca: pec.movAno,
+        nota: "COMPONENTE SEM FILHA CORRESPONDENTE. Admissões e desligamentos "
+            + "planejados, com impacto contado do mês de início até dezembro. A Base "
+            + "é 2026 projetado e não tem linha para isso." }
+    ];
+
+    if (pec.efeitoDissidio !== null && Math.abs(pec.efeitoDissidio) > 0.01) {
+      pares.push({ filha: null, rotulo: "Efeito do dissídio sobre a base",
+        componentes: ["premissa institucional"], peca: pec.efeitoDissidio,
+        nota: "Diferença entre o anual somado mês a mês com reajuste e o anual sem "
+            + "reajuste. " + (pec.dissidio || "Premissa de dissídio ativa.") });
+    }
+
+    var somaDif = 0;
+    pares.forEach(function (par) {
+      var b = par.filha === null ? 0 : bas.filhas[par.filha];
+      var dif = (b === null) ? null : r2(par.peca - b);
+      if (dif !== null) somaDif += dif;
+      out.pares.push({ filha: par.filha, rotulo: par.rotulo, componentes: par.componentes,
+        peca: r2(par.peca), base: b === null ? null : r2(b), diferenca: dif,
+        semFilha: par.filha === null, nota: par.nota,
+        fonteDaBase: par.filha === null ? null : bas.fontes[par.filha] });
+    });
+
+    out.diferenca = (pec.projetadoDoMotor === null || bas.incompleta.length)
+      ? null : r2(pec.projetadoDoMotor - bas.soma);
+    out.somaDasDiferencas = r2(somaDif);
+    out.fecha = (out.diferenca === null) ? null : Math.abs(out.diferenca - out.somaDasDiferencas) < 0.02;
+    out.ok = true;
+
+    if (out.fecha === false) {
+      out.observacoes.push("A soma das diferenças por componente (" + out.somaDasDiferencas +
+        ") não reproduz a diferença total (" + out.diferenca + "). Há componente da peça " +
+        "ainda não alinhado, e a conciliação não deve ser tratada como completa.");
+    }
+    if (pec.fecha === false) {
+      out.observacoes.push("No motor de pessoal, base + movimentações + turnover não reproduz " +
+        "o projetado publicado. A divergência é anterior a esta conciliação.");
+    }
+    out.observacoes.push("A linha 44 vem de " + (bas.fonte44 || "fonte não declarada") +
+      " e as filhas vêm de " + FILHAS.map(function (i) { return bas.fontes[i] || "?"; }).join(", ") +
+      ". Camadas distintas da mesma despesa.");
+    return out;
+  }
+
+  raiz.CONCILIACAO_V15 = {
+    LINHA: LINHA, FILHAS: FILHAS,
+    decomporPeca: decomporPeca, lerBase: lerBase, conciliar: conciliar
+  };
+})(window);
+
+/* ===== v15_persistencia.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15 · PERSISTÊNCIA DA IMPORTAÇÃO CONTÁBIL DE PESSOAL DE APOIO
+
+   O QUE A V14.1 E A V14.2 ENSINARAM, APLICADO AQUI DESDE O PRIMEIRO
+   DIA
+
+   1. NENHUMA RPC É PRESUMIDA. O painel sonda antes de oferecer
+      gravação. Função ausente é contrato não implantado, e isso é
+      dito ao usuário em vez de escondido atrás de um botão que
+      falha.
+
+   2. A RPC DE ASSOCIAÇÕES NÃO É REUTILIZADA. `importacao_contabil_*`
+      foi implantada com validação de códigos, totais e competências
+      de Associações, e com destino fixo naquela chave. Chamá-la para
+      Pessoal de Apoio seria passar por uma porta cujo porteiro
+      confere outra lista. O grupo tem contrato próprio, e ele é
+      sondado separadamente.
+
+   3. O DESTINO NÃO VIAJA COMO PARÂMETRO. A função no banco é
+      `SECURITY DEFINER`; se ela aceitasse chave, tabela ou linha da
+      DRE como argumento, qualquer autenticado poderia escrever em
+      qualquer lugar com os privilégios dela. O cliente manda
+      competência, nó e versão lida. Mais nada.
+
+   4. O VÍNCULO DE GERÊNCIA É CONFERÊNCIA, NÃO PRÉ-CONDIÇÃO.
+      `AUTH.gerencias` é a lista de vínculos do usuário, não um
+      catálogo. A Controladoria tem leitura global e nenhum vínculo:
+      exigir vínculo foi exatamente o defeito que deixou a V14.1
+      mostrando "0 de 96" com os dados gravados no banco. A leitura
+      filtra por chave e exercício; a gerência da linha lida é
+      conferida depois e divergência é sinalizada.
+
+   5. NENHUMA MENSAGEM DE ÊXITO SEM RELEITURA CONFERIDA. Compara-se
+      valor a valor, com tolerância. Comparação por texto de JSON não
+      serve: o Postgres reordena as chaves do jsonb.
+
+   6. AUTORIA E HORÁRIO SÃO DO SERVIDOR. O cliente não envia quem
+      importou nem quando. Se enviasse, bastaria mentir.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var CHAVE = "pessoal-apoio:realizado:2026";
+  var TABELA = "orcamento_matrizes";
+  var TABELA_DRE = "orcamento_dre_importada_2027";
+
+  /* Referências de conferência. Se o banco responder outro número, a
+     divergência é sinalizada e não aceita em silêncio.
+
+     ═══ CORREÇÃO DA V15.1 · A CHAVE DA TABELA DA DRE ═══
+
+     A V15 procurava os registros por "DRE-2027-45". Está errado, e o
+     próprio painel já dizia qual é a forma certa, no comentário do
+     seu carregador:
+
+       "public.orcamento_dre_importada_2027, com referencia = id da
+        linha e a carga em dados (jsonb)"
+
+     e no adaptador:
+
+       "'referencia' é como a tabela existente chama o id da linha (…)
+        o painel keya exclusivamente pela referência"
+
+     "DRE-2027-45" é o NOME do registro; a coluna `referencia` guarda
+     só o número da linha. Procurar pelo nome não acha nada — e não
+     achar nada é silencioso, porque a ausência de linha é um caso
+     legítimo. Era defeito do tipo que a V14.2 já tinha ensinado:
+     consulta que não encontra nada parece banco vazio.
+
+     O exercício está no NOME DA TABELA, não numa coluna. */
+  var REFERENCIA = { exercicio_id: 1, grupo: "pessoal-apoio",
+    linhaTotalizadora: 44, linhas: [45, 46, 47, 48],
+    registros: ["44", "45", "46", "47", "48"] };
+
+  var CONTRATO = {
+    rpcAutorizado: "importacao_pessoal_apoio_autorizado",
+    rpcGravar: "importacao_pessoal_apoio_gravar",
+    tabela: TABELA, tabelaDRE: TABELA_DRE, chave: CHAVE,
+    sondado: false, implantado: false,
+    motivo: "Contrato ainda não sondado.", detalhe: null
+  };
+
+  function SB() { return raiz.SB || raiz.supabase || null; }
+  function AU() { return raiz.AUTH; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  /* ═══ SONDA ═══ */
+  function sondar() {
+    var sb = SB();
+    CONTRATO.sondado = true;
+    if (!sb || typeof sb.rpc !== "function") {
+      CONTRATO.implantado = false;
+      CONTRATO.motivo = "Sem conexão com o banco. A gravação permanece bloqueada.";
+      return Promise.resolve(CONTRATO);
+    }
+    return sb.rpc(CONTRATO.rpcAutorizado, {}).then(function (r) {
+      if (r && r.error) {
+        var cod = String(r.error.code || ""), msg = String(r.error.message || "");
+        var inexistente = cod === "42883" || cod === "PGRST202" ||
+          /does not exist|could not find the function|não existe/i.test(msg);
+        CONTRATO.implantado = false;
+        CONTRATO.detalhe = msg.slice(0, 200);
+        CONTRATO.motivo = inexistente
+          ? "A função " + CONTRATO.rpcAutorizado + "() não existe no banco. O contrato " +
+            "técnico de Pessoal de Apoio ainda não foi implantado, e por isso a gravação " +
+            "está bloqueada. O contrato de Associações NÃO é usado no lugar dele."
+          : "A consulta de autorização falhou no banco. A gravação permanece bloqueada.";
+        return CONTRATO;
+      }
+      CONTRATO.implantado = true;
+      CONTRATO.motivo = "Contrato implantado e respondendo.";
+      CONTRATO.detalhe = null;
+      return CONTRATO;
+    })["catch"](function (e) {
+      CONTRATO.implantado = false;
+      CONTRATO.detalhe = String(e && e.message || e).slice(0, 200);
+      CONTRATO.motivo = "Não foi possível falar com o banco. A gravação permanece bloqueada.";
+      return CONTRATO;
+    });
+  }
+
+  var AUTORIZACAO = {
+    consultada: false, autorizado: false, origem: null,
+    motivo: "Autorização ainda não consultada.",
+    consultar: function () {
+      var self = this;
+      self.consultada = true;
+      if (!CONTRATO.sondado) return sondar().then(function () { return self.consultar(); });
+      if (!CONTRATO.implantado) {
+        self.autorizado = false; self.origem = "contrato";
+        self.motivo = CONTRATO.motivo;
+        return Promise.resolve(self);
+      }
+      var sb = SB();
+      return sb.rpc(CONTRATO.rpcAutorizado, {}).then(function (r) {
+        if (r && r.error) {
+          self.autorizado = false; self.origem = "erro";
+          self.motivo = "A consulta de autorização falhou. Falha NUNCA vira permissão.";
+          return self;
+        }
+        self.autorizado = r && r.data === true;
+        self.origem = "servidor";
+        self.motivo = self.autorizado
+          ? "Autorizado pelo servidor para importar dados contábeis de Pessoal de Apoio."
+          : "Esta sessão não tem autorização de importação contábil. Autorização de edição " +
+            "orçamentária não a substitui: são permissões distintas.";
+        return self;
+      })["catch"](function () {
+        self.autorizado = false; self.origem = "excecao";
+        self.motivo = "Não foi possível consultar a autorização. A gravação permanece bloqueada.";
+        return self;
+      });
+    }
+  };
+
+  /* ═══ GERÊNCIA, SÓ INFORMATIVA ═══ */
+  function gerencia() {
+    var au = AU(), g = null;
+    if (au && typeof au.gerencia === "function") {
+      try { g = au.gerencia("Recursos Humanos"); } catch (e) { g = null; }
+    }
+    var id = g && g.id !== undefined && g.id !== null ? Number(g.id) : null;
+    return { id: id, origem: id === null ? "sem-vinculo" : "vinculo", bloqueia: false,
+      motivo: "O destino é constante — chave mais exercício. A gerência do usuário não " +
+              "é pré-condição de leitura nem de gravação." };
+  }
+  function conferirGerenciaDaLinha(linha) {
+    if (!linha) return { conferida: false, id: null };
+    var id = (linha.gerencia_id === undefined || linha.gerencia_id === null)
+      ? null : Number(linha.gerencia_id);
+    return { conferida: true, id: id };
+  }
+
+  /* ═══ LEITURA ═══
+     Filtra por chave e exercício, como as Deduções da Receita já
+     fazem em produção. Pede até cinco linhas para DETECTAR
+     ambiguidade em vez de pegar a primeira e seguir. */
+  function ler() {
+    var sb = SB();
+    if (!sb || typeof sb.from !== "function") {
+      return Promise.resolve({ ok: false, motivo: "sem-cliente",
+        detalhe: "Cliente do Supabase indisponível nesta sessão." });
+    }
+    return sb.from(TABELA)
+      .select("id,gerencia_id,exercicio_id,dados")
+      .eq("chave", CHAVE)
+      .eq("exercicio_id", REFERENCIA.exercicio_id)
+      .limit(5)
+      .then(function (r) {
+        if (r && r.error) {
+          return { ok: false, motivo: "erro-banco",
+            detalhe: String(r.error.message || "").slice(0, 200) };
+        }
+        var linhas = (r && r.data) || [];
+        if (!linhas.length) {
+          return { ok: true, existe: false, doc: null,
+            detalhe: "Nenhum documento gravado em " + CHAVE + " para o exercício " +
+              REFERENCIA.exercicio_id + "." };
+        }
+        var aviso = null;
+        if (linhas.length > 1) {
+          aviso = "Há " + linhas.length + " linhas gravadas na chave " + CHAVE +
+            ". Foi usada a de maior id, e a ambiguidade precisa ser resolvida no banco.";
+          linhas.sort(function (a, b) { return Number(b.id) - Number(a.id); });
+        }
+        var linha = linhas[0];
+        var d = linha.dados;
+        /* O documento pode vir embrulhado. Desembrulha sem adivinhar
+           conteúdo: só reconhece embrulhos conhecidos. */
+        var doc = d;
+        ["dados", "registro", "payload", "json", "conteudo", "documento"].forEach(function (k) {
+          if (doc && typeof doc === "object" && !doc.competencias && doc[k] &&
+              typeof doc[k] === "object") doc = doc[k];
+        });
+        return { ok: true, existe: true, id: linha.id, doc: doc,
+          versao: doc && doc.versao !== undefined ? doc.versao : null,
+          gerencia: conferirGerenciaDaLinha(linha), aviso: aviso, linhas: linhas.length };
+      })["catch"](function (e) {
+        return { ok: false, motivo: "excecao", detalhe: String(e && e.message || e).slice(0, 200) };
+      });
+  }
+
+  /* ═══ LEITURA DA SÉRIE DA DRE ═══
+
+     Lê as linhas 44 a 48 pela coluna `referencia`, que guarda o id da
+     linha — e não o nome do registro.
+
+     A coluna pode voltar como número ou como texto, dependendo do
+     tipo e do driver. Comparar sem normalizar faria 45 ≠ "45" e a
+     linha pareceria ausente. Tudo é comparado como texto.
+
+     A sonda procura também a forma antiga "DRE-2027-nn". Não para
+     usá-la: para DIZER que ela existe, porque registro gravado sob
+     esse nome é registro que a DRE nunca vai ler. */
+  function lerDRE() {
+    var sb = SB();
+    if (!sb || typeof sb.from !== "function") {
+      return Promise.resolve({ ok: false, motivo: "sem-cliente" });
+    }
+    var alvo = REFERENCIA.registros.slice();
+    var antigos = alvo.map(function (n) { return "DRE-2027-" + n; });
+    return sb.from(TABELA_DRE).select("referencia,dados")
+      .in("referencia", alvo.concat(antigos))
+      .then(function (r) {
+        if (r && r.error) return { ok: false, motivo: "erro-banco",
+          detalhe: String(r.error.message || "").slice(0, 200) };
+        var out = { ok: true, registros: {}, ausentes: [], nomeErrado: [], avisos: [] };
+        var achados = {};
+        ((r && r.data) || []).forEach(function (x) {
+          var ref = String(x.referencia === null || x.referencia === undefined ? "" : x.referencia).trim();
+          var d = x.dados || {};
+          var serie = Array.isArray(d.g26) ? d.g26.slice() : null;
+          if (ref.indexOf("DRE-2027-") === 0) { out.nomeErrado.push(ref); return; }
+          achados[ref] = 1;
+          out.registros[ref] = serie;
+        });
+        alvo.forEach(function (k) { if (!achados[k]) out.ausentes.push(k); });
+        if (out.nomeErrado.length) {
+          out.avisos.push("Há registro gravado sob o nome " + out.nomeErrado.join(", ") +
+            ' em ' + TABELA_DRE + ". A coluna `referencia` guarda o id da linha, " +
+            "e a DRE só lê por ele. Registro sob esse nome não é lido por ninguém.");
+        }
+        return out;
+      })["catch"](function (e) {
+        return { ok: false, motivo: "excecao", detalhe: String(e && e.message || e).slice(0, 200) };
+      });
+  }
+
+  /* ═══ MONTAGEM DO NÓ A GRAVAR ═══
+     Sem autoria, sem horário, sem origem declarada pelo cliente: o
+     servidor registra isso. O nó carrega os números e a procedência
+     da planilha, que é fato verificável. */
+  function montarNo(noDaCompetencia) {
+    if (!noDaCompetencia) return null;
+    var no = { competencia: noDaCompetencia.competencia, contas: {}, linhas: {},
+      total: noDaCompetencia.total, lancamentos: noDaCompetencia.lancamentos,
+      arquivoFonte: noDaCompetencia.arquivoFonte || null, detalhe: {} };
+    Object.keys(noDaCompetencia.contas || {}).forEach(function (k) {
+      var c = noDaCompetencia.contas[k];
+      no.contas[k] = { reduzido: c.reduzido, plano: c.plano, nome: c.nome,
+        linhaDRE: c.linhaDRE, valor: r2(c.valor), lancamentos: c.lancamentos };
+    });
+    Object.keys(noDaCompetencia.linhas || {}).forEach(function (k) {
+      no.linhas[k] = r2(noDaCompetencia.linhas[k]);
+    });
+    Object.keys(noDaCompetencia.detalhe || {}).forEach(function (k) {
+      var d = noDaCompetencia.detalhe[k];
+      no.detalhe[k] = { pasta: d.pasta, centro: d.centro, total: r2(d.total), linhas: d.linhas };
+    });
+    return no;
+  }
+
+  /* ═══ GRAVAÇÃO ═══
+     Uma competência por chamada, com a versão lida para que o
+     servidor recuse gravação sobre documento que mudou no meio. */
+  function gravar(noDaCompetencia, versaoLida) {
+    var sb = SB();
+    if (!sb || typeof sb.rpc !== "function") {
+      return Promise.resolve({ ok: false, motivo: "Sem conexão com o banco." });
+    }
+    if (!CONTRATO.implantado) {
+      return Promise.resolve({ ok: false, motivo: CONTRATO.motivo });
+    }
+    if (!AUTORIZACAO.autorizado) {
+      return Promise.resolve({ ok: false, motivo: AUTORIZACAO.motivo });
+    }
+    var no = montarNo(noDaCompetencia);
+    if (!no) return Promise.resolve({ ok: false, motivo: "Nó de competência vazio." });
+
+    return sb.rpc(CONTRATO.rpcGravar, {
+      p_competencia: no.competencia, p_no: no, p_versao_lida: versaoLida
+    }).then(function (r) {
+      if (r && r.error) {
+        return { ok: false, motivo: String(r.error.message || "Falha na gravação.").slice(0, 300) };
+      }
+      /* Releitura conferida: valor a valor, com tolerância. */
+      return ler().then(function (rl) {
+        if (!rl.ok || !rl.existe || !rl.doc || !rl.doc.competencias) {
+          return { ok: false, motivo: "Gravação respondeu sem erro, mas a releitura não " +
+            "encontrou o documento. Nada é declarado confirmado." };
+        }
+        var gravado = rl.doc.competencias[no.competencia];
+        if (!gravado || !gravado.contas) {
+          return { ok: false, motivo: "A competência " + no.competencia +
+            " não voltou na releitura. Nada é declarado confirmado." };
+        }
+        var dif = [];
+        Object.keys(no.contas).forEach(function (k) {
+          var a = no.contas[k].valor;
+          var b = gravado.contas[k] ? gravado.contas[k].valor : null;
+          if (b === null || Math.abs(Number(b) - a) > 0.005) dif.push({ conta: k, enviado: a, lido: b });
+        });
+        if (dif.length) {
+          return { ok: false, motivo: "A releitura divergiu em " + dif.length +
+            " conta(s). A gravação não é declarada confirmada.", divergencias: dif };
+        }
+        return { ok: true, competencia: no.competencia, contas: Object.keys(no.contas).length,
+          versao: rl.versao, id: rl.id };
+      });
+    })["catch"](function (e) {
+      return { ok: false, motivo: String(e && e.message || e).slice(0, 300) };
+    });
+  }
+
+  raiz.PERSISTENCIA_V15 = {
+    CHAVE: CHAVE, TABELA: TABELA, TABELA_DRE: TABELA_DRE,
+    CONTRATO: CONTRATO, REFERENCIA: REFERENCIA, AUTORIZACAO: AUTORIZACAO,
+    sondar: sondar, gerencia: gerencia, conferirGerenciaDaLinha: conferirGerenciaDaLinha,
+    ler: ler, lerDRE: lerDRE, montarNo: montarNo, gravar: gravar
+  };
+})(window);
+
+/* ===== v15_core.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V15 · NÚCLEO DA IMPORTAÇÃO CONTÁBIL DE PESSOAL DE APOIO
+
+   ORDEM DE PARTIDA
+
+     1. sonda o contrato
+     2. lê o documento confirmado no banco
+     3. se não houver documento, lê a série da tabela da Base DRE
+     4. projeta na DRE o que foi relido e conferido
+     5. corrige o rótulo de cobertura do histórico, que passa a ter
+        lacuna no meio
+
+   HIDRATAÇÃO É IDEMPOTENTE
+
+   `garantirCarga` pode ser chamada quantas vezes for; ela só projeta
+   o que veio do banco, por atribuição. Chamar dez vezes dá o mesmo
+   resultado de chamar uma.
+
+   O RÓTULO DO HISTÓRICO PRECISA MUDAR, E SÓ ELE
+
+   O motor de delta histórico conta meses com dado e monta o rótulo
+   como "de janeiro a <mês nº>" — correto enquanto a série era
+   contígua. Com setembro e outubro confirmados e agosto ainda
+   pendente de autorização, a série passa a ter LACUNA, e o rótulo
+   antigo diria "de janeiro a setembro", afirmando um agosto que não
+   existe.
+
+   A correção é feita por ENVELOPE: as funções originais continuam
+   intactas e expostas; o painel passa a usar uma versão que descreve
+   a lacuna. Nenhuma linha do motor de delta foi alterada, e o cálculo
+   do delta — que já ignorava mês sem base — não foi tocado.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var GRUPO = "pessoal-apoio";
+
+  var E = {
+    sondado: false, autorizado: false, carregado: false,
+    doc: null, versao: null, id: null,
+    projecao: null, cobertura: null, dre: null,
+    avisos: [], erro: null, carregando: false
+  };
+
+  function P() { return raiz.PERSISTENCIA_V15; }
+  function PT() { return raiz.PONTE_V15; }
+  function R() { return raiz.REGISTRO_CONTABIL_V15; }
+
+  /* ═══ ENVELOPE DO RÓTULO DE COBERTURA ═══ */
+  function instalarEnvelopeHistorico() {
+    var H = raiz.HISTORICO;
+    if (!H || H.__v15 === true) return false;
+    var A = raiz.APP;
+    var mesesOriginal = H.mesesComBase;
+    var rotuloOriginal = H.rotuloCobertura;
+
+    /* Meses efetivamente informados na linha 45, por posição. */
+    function presentes() {
+      var s = H.serieConta(45), o = [], i;
+      if (!s) return o;
+      for (i = 0; i < 12; i++) if (s[i] !== null && s[i] !== undefined) o.push(i + 1);
+      return o;
+    }
+    function lacunas() {
+      var p = presentes(), o = [], k, tem = {};
+      p.forEach(function (m) { tem[m] = 1; });
+      if (!p.length) return o;
+      for (k = p[0]; k <= p[p.length - 1]; k++) if (!tem[k]) o.push(k);
+      return o;
+    }
+    function nome(m) { return A && A.MESES ? A.MESES[m - 1] : String(m); }
+
+    H.mesesComBaseOriginal = mesesOriginal;
+    H.rotuloCoberturaOriginal = rotuloOriginal;
+    H.mesesPresentes = presentes;
+    H.lacunasDaBase = lacunas;
+    H.rotuloCobertura = function () {
+      var p = presentes();
+      if (!p.length) return "sem histórico 2026 carregado";
+      var lac = lacunas();
+      var faixa = p.length === 1
+        ? nome(p[0]).toLowerCase()
+        : nome(p[0]).toLowerCase() + " a " + nome(p[p.length - 1]).toLowerCase();
+      var txt = "histórico 2026 de " + faixa;
+      if (lac.length) {
+        txt += " · sem " + lac.map(function (m) { return nome(m).toLowerCase(); }).join(", ");
+      }
+      var faltam = 12 - p.length;
+      if (faltam > 0 && A && A.plural) {
+        txt += " · " + A.plural(faltam, "mês ainda sem realizado", "meses ainda sem realizado");
+      } else if (faltam === 0) {
+        txt += " · ano completo";
+      }
+      return txt;
+    };
+    H.__v15 = true;
+    return true;
+  }
+
+  /* ═══ CARGA ═══ */
+  function garantirCarga(forcar) {
+    if (E.carregando) return E.carregando;
+    if (E.carregado && !forcar) return Promise.resolve(E);
+
+    E.erro = null; E.avisos = [];
+    var p = P();
+    if (!p) { E.erro = "Camada de persistência indisponível."; return Promise.resolve(E); }
+
+    E.carregando = p.sondar().then(function (c) {
+      E.sondado = true;
+      return p.AUTORIZACAO.consultar();
+    }).then(function (a) {
+      E.autorizado = !!a.autorizado;
+      return p.ler();
+    }).then(function (r) {
+      if (!r.ok) {
+        E.erro = r.detalhe || r.motivo || "Falha ao ler o documento no banco.";
+        return null;
+      }
+      if (r.aviso) E.avisos.push(r.aviso);
+      if (!r.existe) {
+        E.avisos.push(r.detalhe || "Nenhum documento confirmado para este grupo.");
+        E.doc = null; E.versao = null; E.id = null;
+        return null;
+      }
+      E.doc = r.doc; E.versao = r.versao; E.id = r.id;
+      return r.doc;
+    }).then(function (doc) {
+      /* Conferência contra a tabela da Base DRE, sempre — ela é a
+         fonte que a própria DRE usa para carregar a Base. */
+      return p.lerDRE().then(function (d) {
+        E.dre = d && d.ok ? d : null;
+        if (d && d.ok && d.ausentes && d.ausentes.length) {
+          E.avisos.push("Registros ausentes em " + p.TABELA_DRE + ": " + d.ausentes.join(", ") + ".");
+        }
+        return doc;
+      });
+    }).then(function (doc) {
+      if (doc) {
+        E.projecao = PT().aplicar(doc, "banco_relido");
+        if (E.projecao && E.projecao.avisos) {
+          E.projecao.avisos.forEach(function (a) { if (a) E.avisos.push(a); });
+        }
+      }
+      E.cobertura = PT().cobertura(GRUPO);
+      E.docCarregado = doc || null;
+      return doc;
+    }).then(function (doc) {
+      /* A fonte oficial das vinculações é consultada ANTES de integrar:
+         integrar primeiro e trocar a tabela depois deixaria a tela com o
+         resultado da semente. Se a fonte não responder, segue a semente,
+         com o motivo dito. */
+      if (!raiz.FONTE_VINCULOS_V153) return doc;
+      return raiz.FONTE_VINCULOS_V153.consultar().then(function (f) {
+        E.fonteVinculos = f;
+        if (f && f.motivo) E.avisos.push("Vinculações: " + f.motivo);
+        return doc;
+      })["catch"](function () { return doc; });
+    }).then(function (doc) {
+      E.matrizes = raiz.MATRIZES_V152 ? raiz.MATRIZES_V152.integrar(doc) : null;
+      E.gerencias = raiz.MATRIZES_V152 ? raiz.MATRIZES_V152.conferirGerencias() : null;
+      E.horizonte = conferirHorizonte();
+      instalarEnvelopeHistorico();
+      E.carregado = true;
+      E.carregando = null;
+      /* Repinta só se esta carga realmente escreveu algo. Hidratação
+         que não mudou número nenhum não precisa redesenhar a tela. */
+      if (E.projecao && (E.projecao.escritas > 0 ||
+          (E.projecao.totalizadora && E.projecao.totalizadora.meses > 0))) {
+        if (raiz.APP && typeof raiz.APP.render === "function") {
+          try { raiz.APP.render(); } catch (e) { /* render é da tela, não desta camada */ }
+        }
+      }
+      return E;
+    })["catch"](function (e) {
+      E.erro = String(e && e.message || e).slice(0, 220);
+      E.carregando = null;
+      return E;
+    });
+    return E.carregando;
+  }
+
+  /* ═══ IMPORTAÇÃO A PARTIR DE ARQUIVOS ═══
+     Lê, confronta, monta e devolve para conferência. NÃO grava e NÃO
+     projeta na DRE: a DRE só recebe documento relido do banco. */
+  function preparar(arquivos, escolha) {
+    var I = raiz.IMPORTACAO_V15;
+    if (!I) return Promise.resolve({ ok: false, motivo: "Camada de importação indisponível." });
+    var lista = Array.prototype.slice.call(arquivos || []);
+    if (!lista.length) return Promise.resolve({ ok: false, motivo: "Nenhum arquivo selecionado." });
+
+    return lista.reduce(function (cadeia, f) {
+      return cadeia.then(function (acc) {
+        return new Promise(function (res) {
+          var fr = new FileReader();
+          fr.onload = function () { res(fr.result); };
+          fr.onerror = function () { res(null); };
+          fr.readAsArrayBuffer(f);
+        }).then(function (buf) {
+          if (!buf) { acc.push({ ok: false, arquivo: f.name, motivo: "Arquivo ilegível." }); return acc; }
+          return I.lerArquivo(buf, f.name, GRUPO).then(function (r) { acc.push(r); return acc; });
+        });
+      });
+    }, Promise.resolve([])).then(function (leituras) {
+      var conf = I.confrontar(leituras);
+      var doc = I.montarDocumento(leituras, escolha, GRUPO);
+      return { ok: doc.ok, leituras: leituras, confronto: conf, documento: doc,
+        motivo: doc.ok ? null : "Nenhuma competência entrou no documento." };
+    });
+  }
+
+  /* ═══ GRAVAÇÃO DE UM DOCUMENTO PREPARADO ═══ */
+  function gravarDocumento(doc) {
+    var p = P();
+    if (!doc || !doc.competencias) return Promise.resolve({ ok: false, motivo: "Documento vazio." });
+    var comps = Object.keys(doc.competencias).sort();
+    var res = { ok: false, gravadas: [], falhas: [] };
+    return comps.reduce(function (cadeia, comp) {
+      return cadeia.then(function () {
+        return p.gravar(doc.competencias[comp], E.versao).then(function (r) {
+          if (r.ok) { res.gravadas.push(comp); E.versao = r.versao; }
+          else res.falhas.push({ competencia: comp, motivo: r.motivo, divergencias: r.divergencias });
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      res.ok = res.gravadas.length > 0 && res.falhas.length === 0;
+      if (res.ok) return garantirCarga(true).then(function () { return res; });
+      return res;
+    });
+  }
+
+  /* ═══ DIAGNÓSTICO ═══ */
+  function diagnostico() {
+    var p = P(), reg = R();
+    var g = reg ? reg.grupo(GRUPO) : null;
+    return {
+      grupo: GRUPO, grupoNome: g ? g.nome : null,
+      contrato: p ? { implantado: p.CONTRATO.implantado, motivo: p.CONTRATO.motivo,
+        rpcAutorizado: p.CONTRATO.rpcAutorizado, rpcGravar: p.CONTRATO.rpcGravar } : null,
+      autorizado: E.autorizado,
+      documento: E.doc ? { versao: E.versao, competencias: Object.keys(E.doc.competencias || {}).sort() } : null,
+      projecao: E.projecao ? { competencias: E.projecao.competencias, linhasDRE: E.projecao.linhasDRE,
+        escritas: E.projecao.escritas, conferidas: E.projecao.conferidas,
+        divergenciasConferencia: E.projecao.divergenciasConferencia,
+        totalizadora: E.projecao.totalizadora ? E.projecao.totalizadora.meses : null,
+        divergencias: E.projecao.totalizadora ? E.projecao.totalizadora.divergencias : [] } : null,
+      cobertura: E.cobertura,
+      horizonte: E.horizonte || conferirHorizonte(),
+      matrizes: E.matrizes ? { cobertura: E.matrizes.cobertura,
+        conferencia: E.matrizes.conferencia,
+        conferenciaGerencial: E.matrizes.conferenciaGerencial,
+        fecha: E.matrizes.fecha,
+        gerencias: Object.keys(E.matrizes.porGerencia || {}).length,
+        semRealizado: (E.matrizes.semRealizado || []).length } : null,
+      gerencias: E.gerencias,
+      derivacao: raiz.DERIVACAO_V152 ? (function () {
+        var d = raiz.DERIVACAO_V152.derivacaoAtual();
+        return { ok: d.ok, motivo: d.motivo || null, linhas: d.linhas,
+          projetado: d.projetado, soma: d.soma, residuo: d.residuo,
+          pessoas: d.pessoas, movimentacoes: d.movimentacoes,
+          divergencias: (d.divergencias || []).length,
+          registro: E.derivacaoRegistro || null };
+      })() : null,
+      niveisCorrespondencia: raiz.CORRESPONDENCIA_V152
+        ? raiz.CORRESPONDENCIA_V152.porNivel() : null,
+      fonteVinculos: raiz.FONTE_VINCULOS_V153
+        ? raiz.FONTE_VINCULOS_V153.diagnostico() : null,
+      conciliacao: raiz.CONCILIACAO_V15 ? raiz.CONCILIACAO_V15.conciliar() : null,
+      gruposDeclarados: reg ? reg.declarados().map(function (x) { return x.nome; }) : [],
+      avisos: E.avisos.slice(), erro: E.erro
+    };
+  }
+
+  /* ═══ GUARDA DO HORIZONTE GLOBAL DO REALIZADO ═══
+
+     `MES_REAL` é o mês até onde o painel compara orçado contra
+     realizado. Ele vale 7, e esta entrega não o move.
+
+     A regra: o horizonte só pode avançar até um mês a partir do qual
+     TODA competência anterior esteja completa. Com agosto ausente,
+     avançar para setembro somaria um agosto inexistente como zero e
+     faria a despesa parecer menor do que é — erro que aparece como
+     boa notícia, que é o pior tipo.
+
+     Esta função não altera nada. Ela MEDE e deixa o veredito
+     disponível, para que o avanço, quando acontecer, seja uma decisão
+     e não um efeito colateral. */
+  function conferirHorizonte() {
+    var A = raiz.APP;
+    var o = { mesReal: A ? A.MES_REAL : null, podeAvancar: false,
+      proximoPossivel: null, lacunas: [], motivo: null };
+    if (!A || !A.L) { o.motivo = "DRE indisponível."; return o; }
+
+    var g = R().grupo(GRUPO);
+    var presentes = {}, m, k;
+    (g ? g.linhas : []).forEach(function (id) {
+      var l = A.L[id], s = l && Array.isArray(l.g26) ? l.g26 : [];
+      for (m = 0; m < 12; m++) {
+        if (s[m] !== null && s[m] !== undefined && isFinite(s[m])) presentes[m + 1] = 1;
+      }
+    });
+    var ultimo = 0;
+    for (k = 1; k <= 12; k++) if (presentes[k]) ultimo = k;
+    for (k = 1; k <= ultimo; k++) if (!presentes[k]) o.lacunas.push(k);
+
+    /* contíguo a partir de janeiro */
+    var contiguo = 0;
+    for (k = 1; k <= 12; k++) { if (presentes[k]) contiguo = k; else break; }
+    o.contiguoAte = contiguo;
+
+    if (o.lacunas.length) {
+      o.podeAvancar = false;
+      o.motivo = "Há competência incompleta no meio da série (mês " +
+        o.lacunas.join(", mês ") + "). O horizonte global permanece em " +
+        o.mesReal + " e não avança enquanto a lacuna existir.";
+    } else if (contiguo > o.mesReal) {
+      o.podeAvancar = true;
+      o.proximoPossivel = contiguo;
+      o.motivo = "A série está contígua até o mês " + contiguo + ". O avanço do " +
+        "horizonte é possível e é decisão da Controladoria — esta entrega não o faz.";
+    } else {
+      o.motivo = "A série contígua alcança o mês " + contiguo +
+        ", que não passa do horizonte atual de " + o.mesReal + ". Nada a avançar.";
+    }
+    return o;
+  }
+
+  /* O envelope do rótulo NÃO depende do banco: ele corrige uma
+     afirmação sobre a série, e a série pode vir de qualquer fonte.
+     Instalar só dentro de `garantirCarga` deixaria o rótulo mentindo
+     em toda sessão que não chegasse a ler o Supabase. Tenta já e
+     insiste por alguns instantes, enquanto os módulos terminam de
+     subir. */
+  (function instalarQuandoPossivel(tentativas) {
+    if (instalarEnvelopeHistorico()) return;
+    if (tentativas <= 0) return;
+    setTimeout(function () { instalarQuandoPossivel(tentativas - 1); }, 120);
+  })(25);
+
+  /* ═══ PARTIDA SEM INTERFACE ═══
+
+     A V15 pendurava a carga num botão da barra da DRE. A V15.1 não
+     tem botão: a hidratação é camada de PROCESSAMENTO e não depende
+     de ninguém clicar em nada, nem de qual módulo está aberto.
+
+     Espera o cliente do Supabase aparecer e carrega uma vez. Não
+     insere, move nem remove um único elemento da tela — o layout
+     original fica exatamente como estava.
+
+     Uma carga por sessão basta: o documento não muda enquanto a
+     sessão está aberta, e `garantirCarga(true)` existe para quando
+     alguém precisar reler de propósito. */
+  (function carregarQuandoPossivel(tentativas) {
+    if (raiz.SB || raiz.supabase) { garantirCarga(); return; }
+    if (tentativas <= 0) return;
+    setTimeout(function () { carregarQuandoPossivel(tentativas - 1); }, 250);
+  })(120);
+
+  /* ═══ REGISTRO DAS FILHAS DO PROJETADO 2027 ═══
+
+     Independe do banco: a derivação lê as matrizes, que são carregadas
+     pelo próprio painel. Registrar cedo garante que a primeira leitura
+     da DRE já encontre as quatro filhas na mesma origem da linha 44.
+
+     Se a derivação não fechar, o adaptador devolve nulo e a DRE volta
+     sozinha para a BASE — nenhuma tela quebra, e a recusa fica
+     registrada no diagnóstico. */
+  (function registrarQuandoPossivel(tentativas) {
+    if (raiz.DERIVACAO_V152 && raiz.DRE_CONSOLIDADA) {
+      E.derivacaoRegistro = raiz.DERIVACAO_V152.registrar();
+      return;
+    }
+    if (tentativas <= 0) return;
+    setTimeout(function () { registrarQuandoPossivel(tentativas - 1); }, 150);
+  })(40);
+
+  raiz.NUCLEO_V15 = {
+    GRUPO: GRUPO, estado: function () { return E; },
+    garantirCarga: garantirCarga, preparar: preparar, gravarDocumento: gravarDocumento,
+    diagnostico: diagnostico, instalarEnvelopeHistorico: instalarEnvelopeHistorico,
+    conferirHorizonte: conferirHorizonte
+  };
 })(window);
 </script>
 </body></html>
