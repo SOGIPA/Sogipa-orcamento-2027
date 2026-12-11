@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V15.3 PESSOAL DE APOIO | V15.2 + fonte unica das vinculacoes consultada no banco com a tabela embutida como semente | o INDEX nao depende de SQL nao executado | linhas 45 a 48 derivadas da mesma origem da 44 | realizado 2026 integral na DRE | layout original preservado | MES_REAL = 7 -->
+<!-- SOGIPA 2027 | V16.1 DESPESAS FIXAS DE OPERACAO | V15.3 preservada integralmente | contabil de set e out/2026 nas linhas 59 a 64 com a 58 por atribuicao | matriz de despesas fixas hidratada do banco | adaptadores por conta que preservam a BASE enquanto nao houver orcado 2027 | linha 65 em grupo proprio | layout original preservado | MES_REAL = 7 | V16.1: hierarquia da DRE com os tres niveis na tela, contas 51 a 57 sob a linha 50 e 59 a 64 sob a linha 58, sem tocar no motor de valor -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -40032,6 +40032,2487 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     garantirCarga: garantirCarga, preparar: preparar, gravarDocumento: gravarDocumento,
     diagnostico: diagnostico, instalarEnvelopeHistorico: instalarEnvelopeHistorico,
     conferirHorizonte: conferirHorizonte
+  };
+})(window);
+</script>
+<script id="v16-despesas-fixas-contabil">
+/* ===== v16_registro.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V16 · ATIVAÇÃO DOS GRUPOS DESPESAS FIXAS E MARKETING
+
+   O registro da V15 foi escrito para isto. Ele já traz os dez grupos
+   do plano de contas, nove deles DECLARADOS e inertes, com a frase
+   que agora se cumpre:
+
+     "existem para que a estrutura já esteja pronta, e nada mais"
+
+   Esta rodada não cria um segundo registro nem um segundo resolvedor.
+   Ela ATIVA dois grupos no registro existente, preenchendo `familias`,
+   `contas` e `linhas` — que é o ponto de extensão projetado.
+
+   ─── POR QUE AS FAMÍLIAS AQUI SÃO A CONTA INTEIRA ───
+
+   Em Pessoal de Apoio, uma família (`4.1.01.01`) reúne várias contas
+   numa linha da DRE. Em Despesas Fixas é o contrário: cada conta do
+   plano tem a SUA linha. Então o prefixo da família é o código
+   completo da conta. O resolvedor não muda — ele compara prefixo, e
+   um código completo é um prefixo de si mesmo.
+
+   ─── O CASO DO COMBUSTÍVEL, E A PROVA DOCUMENTAL ───
+
+   A linha 63 da DRE chama-se COMBUSTIVEL PISCINAS. A contabilidade
+   movimenta DUAS contas de combustível nesta família:
+
+     4.1.02.07.0005  COMBUSTIVEL PARA O GERADOR
+     4.1.02.07.0008  COMBUSTIVEL AQUECIMENTO PISCINAS
+
+   A pergunta — a que linha pertence o gerador — não foi respondida
+   por semelhança de nome. Ela já estava respondida, por escrito, na
+   própria matriz oficial de Despesas Fixas, em dois lugares:
+
+     1. o cabeçalho da aba Combustível Piscinas declara
+        "Conta 4.1.02.07.0005 + 0008";
+     2. os critérios da matriz dizem, textualmente, que
+        "Combustível Piscinas consolida a conta histórica de
+         combustível do gerador e a conta de aquecimento das piscinas
+         para preservar comparabilidade e conciliação".
+
+   Logo as duas contas apontam para a linha 63, e isso é
+   correspondência comprovada na estrutura original, não arbitragem
+   desta rodada. Duas famílias com o mesmo destino: o resolvedor já
+   suporta, porque resolve família a família.
+
+   ─── A CONTA 0006 ───
+
+   Entre 0005 e 0007 há um código sem movimento em nenhuma das três
+   competências disponíveis e sem aba na matriz. Ele NÃO é declarado
+   aqui: declarar destino para conta que não se conhece seria inventar
+   vínculo. Se um lançamento aparecer nela, o resolvedor devolve
+   "recusada" e o relatório a nomeia — que é o comportamento correto.
+
+   ─── MARKETING ───
+
+   A família 4.1.02.08 vai para a linha 65. A linha 65 é PROMOVIDA na
+   leitura da DRE (`PROMOVIDAS = { 65: 49 }`) e não tem linha
+   totalizadora própria: por isso o grupo declara `linhaTotalizadora:
+   null`. A consequência disso para o total de despesas está medida no
+   módulo de medição, não presumida aqui.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var R = raiz.REGISTRO_CONTABIL_V15;
+
+  var ESTADO = { ok: false, motivo: null, grupos: [] };
+
+  if (!R || !Array.isArray(R.GRUPOS) || typeof R.resolver !== "function") {
+    ESTADO.motivo = "O registro contábil da V15 não está presente. Nada foi ativado.";
+    raiz.REGISTRO_V16 = { ESTADO: ESTADO, ativar: function () { return ESTADO; } };
+    return;
+  }
+
+  /* ═══ DESPESAS FIXAS DE OPERAÇÕES — linhas 59 a 64 ═══
+
+     A ordem das linhas na DRE não é a ordem dos códigos: comunicação
+     é 0002 e cai na linha 62; energia é 0003 e cai na 60. A tabela
+     abaixo foi lida da matriz oficial, aba por aba, e cada destino
+     carrega o cabeçalho que o declara. */
+  var FAMILIAS_DFO = [
+    { prefixo: "4.1.02.07.0001", linhaDRE: 59, rotulo: "Água e esgoto",
+      aba: "Água", conta: "4.1.02.07.0001",
+      nota: "Aba Água da matriz oficial: \"Conta 4.1.02.07.0001\"." },
+    { prefixo: "4.1.02.07.0003", linhaDRE: 60, rotulo: "Energia elétrica",
+      aba: "Energia Elétrica", conta: "4.1.02.07.0003",
+      nota: "Aba Energia Elétrica: \"Conta 4.1.02.07.0003\"." },
+    { prefixo: "4.1.02.07.0004", linhaDRE: 61, rotulo: "Gás",
+      aba: "Gás", conta: "4.1.02.07.0004",
+      nota: "Aba Gás: \"Conta 4.1.02.07.0004\". A série histórica desta conta "
+          + "tem meses negativos na própria matriz; negativo aqui não é erro." },
+    { prefixo: "4.1.02.07.0002", linhaDRE: 62, rotulo: "Comunicações / telefone",
+      aba: "Comunicação", conta: "4.1.02.07.0002",
+      nota: "Aba Comunicação: \"Conta 4.1.02.07.0002\"." },
+    { prefixo: "4.1.02.07.0005", linhaDRE: 63, rotulo: "Combustível piscinas",
+      aba: "Combustível Piscinas", conta: "4.1.02.07.0005 + 0008",
+      nota: "Perna do GERADOR. A aba declara \"Conta 4.1.02.07.0005 + 0008\" e o "
+          + "critério da matriz consolida gerador e aquecimento numa linha só." },
+    { prefixo: "4.1.02.07.0008", linhaDRE: 63, rotulo: "Combustível piscinas",
+      aba: "Combustível Piscinas", conta: "4.1.02.07.0005 + 0008",
+      nota: "Perna do AQUECIMENTO DAS PISCINAS, mesmo destino da 0005." },
+    { prefixo: "4.1.02.07.0007", linhaDRE: 64, rotulo: "Coleta de lixo",
+      aba: "Coleta de Lixo", conta: "4.1.02.07.0007",
+      nota: "Aba Coleta de Lixo: \"Conta 4.1.02.07.0007\"." }
+  ];
+
+  /* Catálogo: conferência, não filtro. Conta ausente daqui mas dentro
+     de uma família declarada é aceita e SINALIZADA como nova. */
+  var CONTAS_DFO = [
+    { reduzido: "45012", conta: "4.1.02.07.0001", nome: "AGUA E ESGOTO" },
+    { reduzido: "45020", conta: "4.1.02.07.0002", nome: "COMUNICACOES/TELEFONE" },
+    { reduzido: "45039", conta: "4.1.02.07.0003", nome: "ENERGIA ELETRICA" },
+    { reduzido: "45047", conta: "4.1.02.07.0004", nome: "GAS" },
+    { reduzido: "45055", conta: "4.1.02.07.0005", nome: "COMBUSTIVEL PARA O GERADOR" },
+    { reduzido: "45064", conta: "4.1.02.07.0007", nome: "COLETA DE LIXO" },
+    { reduzido: "45065", conta: "4.1.02.07.0008", nome: "COMBUSTIVEL AQUECIMENTO PISCINAS" }
+  ];
+
+  /* ═══ MARKETING — linha 65 ═══ */
+  var FAMILIAS_MKT = [
+    { prefixo: "4.1.02.08", linhaDRE: 65, rotulo: "Marketing / Comunicação",
+      nota: "Família inteira para a linha 65. Institucional, endomarketing e "
+          + "marketing esportivo são contas da mesma linha gerencial." }
+  ];
+  var CONTAS_MKT = [
+    { reduzido: "45071", conta: "4.1.02.08.0001", nome: "INSTITUCIONAL" },
+    { reduzido: "45079", conta: "4.1.02.08.0009", nome: "ENDOMARKETING" },
+    { reduzido: "45080", conta: "4.1.02.08.0010", nome: "MARKETING ESPORTIVO" }
+  ];
+
+  /* Contas da mesma família que NÃO têm destino declarado. Existem
+     para que o relatório as nomeie se aparecerem, e para que ninguém
+     as empurre para uma linha por aproximação. */
+  var SEM_DESTINO = [
+    { conta: "4.1.02.07.0006", motivo:
+      "Código entre duas contas declaradas, sem movimento em ago, set e out/2026 "
+      + "e sem aba na matriz oficial. Nenhuma linha da DRE lhe foi atribuída: "
+      + "atribuir por vizinhança de código seria inventar vínculo." },
+    { conta: "4.1.02.06.0023", reduzido: "44692", nome: "COMBUSTIVEL PARA MAQUINAS", motivo:
+      "Terceira conta de combustível da contabilidade, em OUTRA família "
+      + "(4.1.02.06, despesas variáveis). A matriz de Despesas Fixas consolida "
+      + "apenas 0005 e 0008; esta conta não entra na linha 63 e não pertence a "
+      + "este grupo. A família 4.1.02.06 responde pela linha 50 e não é "
+      + "importada nesta rodada." }
+  ];
+
+  /* ═══ ATIVAÇÃO ═══
+     Muta os grupos declarados no próprio array exportado pelo
+     registro — que é exportado por referência, de propósito. Nada é
+     criado fora dele, e o resolvedor continua sendo um só. */
+  function ativar() {
+    ESTADO.grupos = [];
+    var dfo = R.grupo("despesas-fixas");
+    if (!dfo) {
+      ESTADO.ok = false;
+      ESTADO.motivo = "O grupo despesas-fixas não existe no registro.";
+      return ESTADO;
+    }
+    dfo.ativo = true;
+    dfo.exercicio = 2026;
+    dfo.linhaTotalizadora = 58;
+    dfo.linhas = [59, 60, 61, 62, 63, 64];
+    dfo.familias = FAMILIAS_DFO;
+    dfo.contas = CONTAS_DFO;
+    dfo.semDestino = SEM_DESTINO;
+    dfo.aba = "Despesas";
+    dfo.matriz = "Matriz Despesas Fixas de Operação — Resumo Anual e seis abas";
+    dfo.nota = "A matriz de Despesas Fixas tem realizado 2026 até AGOSTO por "
+             + "critério declarado dela própria. Set e out/2026 são competências "
+             + "novas para esta peça. A camada 2027 da matriz oficial está vazia: "
+             + "não há orçamento 2027 homologado em nenhuma das seis contas.";
+    ESTADO.grupos.push({ id: dfo.id, linhas: dfo.linhas.slice(),
+      totalizadora: dfo.linhaTotalizadora, familias: FAMILIAS_DFO.length,
+      contas: CONTAS_DFO.length });
+
+    var mkt = R.grupo("marketing");
+    if (mkt) {
+      mkt.ativo = true;
+      mkt.exercicio = 2026;
+      mkt.linhaTotalizadora = null;
+      mkt.linhas = [65];
+      mkt.familias = FAMILIAS_MKT;
+      mkt.contas = CONTAS_MKT;
+      mkt.aba = "Despesas";
+      mkt.matriz = "Planejamento Orçamentário de Marketing 2027 (peça MKT27)";
+      mkt.nota = "A linha 65 é promovida na leitura da DRE e já tem ponte para a "
+               + "peça MKT27 na camada de orçado 2027. O que esta rodada escreve "
+               + "nela é REALIZADO 2026 — camada distinta, sem conflito com a ponte.";
+      ESTADO.grupos.push({ id: mkt.id, linhas: mkt.linhas.slice(),
+        totalizadora: null, familias: FAMILIAS_MKT.length, contas: CONTAS_MKT.length });
+    }
+
+    ESTADO.ok = true;
+    ESTADO.motivo = "Grupos ativados: " + ESTADO.grupos.map(function (g) { return g.id; }).join(", ") + ".";
+    return ESTADO;
+  }
+
+  /* Conferência pedida pelo próprio registro: nenhuma linha pode
+     pertencer a dois grupos ativos, ou o mesmo real entraria duas
+     vezes na DRE. */
+  function conferirExclusividade() {
+    var vistos = {}, choques = [];
+    R.ativos().forEach(function (g) {
+      [].concat(g.linhas || []).forEach(function (id) {
+        if (vistos[id]) choques.push({ linha: id, grupos: [vistos[id], g.id] });
+        else vistos[id] = g.id;
+      });
+    });
+    return { ok: choques.length === 0, choques: choques,
+      linhas: Object.keys(vistos).map(Number).sort(function (a, b) { return a - b; }) };
+  }
+
+  ativar();
+
+  raiz.REGISTRO_V16 = {
+    ESTADO: ESTADO, ativar: ativar,
+    FAMILIAS_DFO: FAMILIAS_DFO, CONTAS_DFO: CONTAS_DFO,
+    FAMILIAS_MKT: FAMILIAS_MKT, CONTAS_MKT: CONTAS_MKT,
+    SEM_DESTINO: SEM_DESTINO,
+    conferirExclusividade: conferirExclusividade
+  };
+})(window);
+
+/* ===== v16_persistencia.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V16 · PERSISTÊNCIA DA IMPORTAÇÃO CONTÁBIL DE DESPESAS FIXAS
+
+   Mesma disciplina da V15, com os mesmos seis princípios, e eles
+   não são repetidos aqui por formalidade — cada um corrigiu um
+   defeito medido:
+
+   1. NENHUMA RPC É PRESUMIDA. Sonda antes de oferecer gravação.
+   2. CONTRATO PRÓPRIO. A RPC de Associações e a de Pessoal de Apoio
+      NÃO são reutilizadas: cada uma confere a lista de contas do seu
+      grupo e escreve na sua chave. Chamar uma delas para Despesas
+      Fixas seria passar por uma porta cujo porteiro confere outra
+      lista.
+   3. O DESTINO NÃO VIAJA COMO PARÂMETRO. A função é SECURITY
+      DEFINER; chave, tabela e linha da DRE são fixas nela.
+   4. GERÊNCIA É CONFERÊNCIA, NÃO PRÉ-CONDIÇÃO. Foi o defeito que
+      deixou a V14.1 mostrando "0 de 96" com os dados gravados.
+   5. NENHUM ÊXITO SEM RELEITURA CONFERIDA, valor a valor, com
+      tolerância — nunca por texto de JSON.
+   6. AUTORIA E HORÁRIO SÃO DO SERVIDOR.
+
+   ─── A COLUNA `referencia` ───
+
+   `public.orcamento_dre_importada_2027` guarda em `referencia` o ID
+   DA LINHA — "58", "59" … "65" — e não um nome como
+   "DRE-2027-59". Isso custou uma rodada na V15 e está aqui desde o
+   primeiro dia: os registros procurados são os ids nus, e a forma
+   antiga é procurada apenas para DENUNCIAR que existe, porque
+   registro gravado sob aquele nome é registro que a DRE nunca lê.
+
+   ─── NENHUM VALOR MONETÁRIO NESTE ARQUIVO ───
+
+   A regra da V14 vale integralmente: o lançamento contábil oficial
+   não viaja no HTML publicado. Não há um único número de real neste
+   módulo. A apuração vive no SQL, o documento vive no Supabase, e o
+   painel lê o que o banco responde. A conferência interna é
+   estrutural — soma das contas contra o nó de linhas do próprio
+   documento — e não contra uma constante escondida no código.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var CHAVE = "despesas-fixas:realizado:2026";
+  var CHAVE_MATRIZ = "despesas-fixas:matriz:2026";
+  var CHAVE_MKT = "marketing:realizado:2026";
+  var TABELA = "orcamento_matrizes";
+  var TABELA_DRE = "orcamento_dre_importada_2027";
+
+  var REFERENCIA = { exercicio_id: 1, grupo: "despesas-fixas",
+    linhaTotalizadora: 58, linhas: [59, 60, 61, 62, 63, 64],
+    registros: ["58", "59", "60", "61", "62", "63", "64", "65"] };
+
+  var CONTRATO = {
+    rpcAutorizado: "importacao_despesas_fixas_autorizado",
+    rpcGravar: "importacao_despesas_fixas_gravar",
+    tabela: TABELA, tabelaDRE: TABELA_DRE, chave: CHAVE,
+    chaveMatriz: CHAVE_MATRIZ, chaveMarketing: CHAVE_MKT,
+    sondado: false, implantado: false,
+    motivo: "Contrato ainda não sondado.", detalhe: null
+  };
+
+  function SB() { return raiz.SB || raiz.supabase || null; }
+  function AU() { return raiz.AUTH; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  /* ═══ SONDA ═══
+
+     Função ausente é contrato não implantado, e isso é dito — nunca
+     escondido atrás de um botão que falha.
+
+     EM DESPESAS FIXAS A GRAVAÇÃO PELA TELA NÃO É USADA. A carga das
+     competências é administrativa, feita uma vez pelo SQL, e por isso
+     o SQL de implantação não cria RPC alguma. A sonda continua
+     existindo porque ela responde a uma pergunta diferente — "existe
+     caminho de gravação pela tela?" — e a resposta honesta hoje é
+     "não, e não precisa existir". A LEITURA, que é o que o painel usa,
+     não depende dela em nada. */
+  function sondar() {
+    var sb = SB();
+    CONTRATO.sondado = true;
+    if (!sb || typeof sb.rpc !== "function") {
+      CONTRATO.implantado = false;
+      CONTRATO.motivo = "Sem cliente do banco nesta sessão. A leitura não acontece "
+        + "e as linhas permanecem com a referência da Base.";
+      return Promise.resolve(CONTRATO);
+    }
+    return sb.rpc(CONTRATO.rpcAutorizado, {}).then(function (r) {
+      if (r && r.error) {
+        var cod = String(r.error.code || ""), msg = String(r.error.message || "");
+        var inexistente = cod === "42883" || cod === "PGRST202" ||
+          /does not exist|could not find the function|não existe/i.test(msg);
+        CONTRATO.implantado = false;
+        CONTRATO.detalhe = msg.slice(0, 200);
+        CONTRATO.motivo = inexistente
+          ? "Não há RPC de gravação de Despesas Fixas no banco, e isso é o esperado: "
+            + "a carga das competências é administrativa, feita pelo SQL de "
+            + "implantação. A gravação pela tela permanece bloqueada, a LEITURA não "
+            + "depende disto, e os contratos de Associações e de Pessoal de Apoio NÃO "
+            + "são usados no lugar dele."
+          : "A consulta de autorização falhou no banco. A gravação pela tela "
+            + "permanece bloqueada; a leitura não depende dela.";
+        return CONTRATO;
+      }
+      CONTRATO.implantado = true;
+      CONTRATO.motivo = "Contrato implantado e respondendo.";
+      CONTRATO.detalhe = null;
+      return CONTRATO;
+    })["catch"](function (e) {
+      CONTRATO.implantado = false;
+      CONTRATO.detalhe = String(e && e.message || e).slice(0, 200);
+      CONTRATO.motivo = "Não foi possível falar com o banco. A gravação permanece bloqueada.";
+      return CONTRATO;
+    });
+  }
+
+  var AUTORIZACAO = {
+    consultada: false, autorizado: false, origem: null,
+    motivo: "Autorização ainda não consultada.",
+    consultar: function () {
+      var self = this;
+      self.consultada = true;
+      if (!CONTRATO.sondado) return sondar().then(function () { return self.consultar(); });
+      if (!CONTRATO.implantado) {
+        self.autorizado = false; self.origem = "contrato";
+        self.motivo = CONTRATO.motivo;
+        return Promise.resolve(self);
+      }
+      var sb = SB();
+      return sb.rpc(CONTRATO.rpcAutorizado, {}).then(function (r) {
+        if (r && r.error) {
+          self.autorizado = false; self.origem = "erro";
+          self.motivo = "A consulta de autorização falhou. Falha NUNCA vira permissão.";
+          return self;
+        }
+        self.autorizado = r && r.data === true;
+        self.origem = "servidor";
+        self.motivo = self.autorizado
+          ? "Autorizado pelo servidor para importar dados contábeis de Despesas Fixas."
+          : "Esta sessão não tem autorização de importação contábil de Despesas Fixas. "
+            + "Autorização de edição orçamentária não a substitui.";
+        return self;
+      })["catch"](function () {
+        self.autorizado = false; self.origem = "excecao";
+        self.motivo = "Não foi possível consultar a autorização. A gravação permanece bloqueada.";
+        return self;
+      });
+    }
+  };
+
+  /* ═══ GERÊNCIA, SÓ INFORMATIVA ═══
+     Despesas Fixas é subárea de Manutenção. O destino é constante —
+     chave mais exercício —, então o vínculo do usuário não entra na
+     pré-condição. */
+  function gerencia() {
+    var au = AU(), g = null;
+    if (au && typeof au.gerencia === "function") {
+      try { g = au.gerencia("Manutenção"); } catch (e) { g = null; }
+    }
+    var id = g && g.id !== undefined && g.id !== null ? Number(g.id) : null;
+    return { id: id, origem: id === null ? "sem-vinculo" : "vinculo", bloqueia: false,
+      motivo: "O destino é constante. A gerência do usuário não é pré-condição de "
+            + "leitura nem de gravação; a gerência da linha lida é conferida depois." };
+  }
+  function conferirGerenciaDaLinha(linha) {
+    if (!linha) return { conferida: false, id: null };
+    var id = (linha.gerencia_id === undefined || linha.gerencia_id === null)
+      ? null : Number(linha.gerencia_id);
+    return { conferida: true, id: id };
+  }
+
+  function desembrulhar(d, marcador) {
+    var doc = d;
+    ["dados", "registro", "payload", "json", "conteudo", "documento"].forEach(function (k) {
+      if (doc && typeof doc === "object" && !doc[marcador] && doc[k] &&
+          typeof doc[k] === "object") doc = doc[k];
+    });
+    return doc;
+  }
+
+  /* ═══ LEITURA DE UM DOCUMENTO POR CHAVE ═══
+     Pede até cinco linhas para DETECTAR ambiguidade em vez de pegar
+     a primeira e seguir. */
+  function lerChave(chave, marcador) {
+    var sb = SB();
+    if (!sb || typeof sb.from !== "function") {
+      return Promise.resolve({ ok: false, motivo: "sem-cliente",
+        detalhe: "Cliente do Supabase indisponível nesta sessão." });
+    }
+    return sb.from(TABELA)
+      .select("id,gerencia_id,exercicio_id,dados")
+      .eq("chave", chave)
+      .eq("exercicio_id", REFERENCIA.exercicio_id)
+      .limit(5)
+      .then(function (r) {
+        if (r && r.error) {
+          return { ok: false, motivo: "erro-banco",
+            detalhe: String(r.error.message || "").slice(0, 200) };
+        }
+        var linhas = (r && r.data) || [];
+        if (!linhas.length) {
+          return { ok: true, existe: false, doc: null, chave: chave,
+            detalhe: "Nenhum documento gravado em " + chave + " para o exercício "
+              + REFERENCIA.exercicio_id + "." };
+        }
+        var aviso = null;
+        if (linhas.length > 1) {
+          aviso = "Há " + linhas.length + " linhas gravadas na chave " + chave
+            + ". Foi usada a de maior id, e a ambiguidade precisa ser resolvida no banco.";
+          linhas.sort(function (a, b) { return Number(b.id) - Number(a.id); });
+        }
+        var linha = linhas[0];
+        return { ok: true, existe: true, id: linha.id, chave: chave,
+          doc: desembrulhar(linha.dados, marcador),
+          versao: linha.dados && linha.dados.versao !== undefined ? linha.dados.versao : null,
+          gerencia: conferirGerenciaDaLinha(linha), aviso: aviso, linhas: linhas.length };
+      })["catch"](function (e) {
+        return { ok: false, motivo: "excecao", detalhe: String(e && e.message || e).slice(0, 200) };
+      });
+  }
+
+  function ler() { return lerChave(CHAVE, "competencias"); }
+  function lerMatriz() { return lerChave(CHAVE_MATRIZ, "contas"); }
+  function lerMarketing() { return lerChave(CHAVE_MKT, "competencias"); }
+
+  /* ═══ LEITURA DAS SÉRIES DA DRE ═══
+     Linhas 58 a 65 pela coluna `referencia`, comparada sempre como
+     TEXTO: 59 ≠ "59" faria a linha parecer ausente, e ausência de
+     linha é um caso legítimo — portanto silencioso. */
+  function lerDRE() {
+    var sb = SB();
+    if (!sb || typeof sb.from !== "function") {
+      return Promise.resolve({ ok: false, motivo: "sem-cliente" });
+    }
+    var alvo = REFERENCIA.registros.slice();
+    var antigos = alvo.map(function (n) { return "DRE-2027-" + n; });
+    return sb.from(TABELA_DRE).select("referencia,dados")
+      .in("referencia", alvo.concat(antigos))
+      .then(function (r) {
+        if (r && r.error) return { ok: false, motivo: "erro-banco",
+          detalhe: String(r.error.message || "").slice(0, 200) };
+        var out = { ok: true, registros: {}, ausentes: [], nomeErrado: [], avisos: [] };
+        var achados = {};
+        ((r && r.data) || []).forEach(function (x) {
+          var ref = String(x.referencia === null || x.referencia === undefined ? "" : x.referencia).trim();
+          var d = x.dados || {};
+          if (ref.indexOf("DRE-2027-") === 0) { out.nomeErrado.push(ref); return; }
+          achados[ref] = 1;
+          out.registros[ref] = Array.isArray(d.g26) ? d.g26.slice() : null;
+        });
+        alvo.forEach(function (k) { if (!achados[k]) out.ausentes.push(k); });
+        if (out.nomeErrado.length) {
+          out.avisos.push("Há registro gravado sob o nome " + out.nomeErrado.join(", ")
+            + " em " + TABELA_DRE + ". A coluna `referencia` guarda o id da linha, e a "
+            + "DRE só lê por ele. Registro sob esse nome não é lido por ninguém.");
+        }
+        return out;
+      })["catch"](function (e) {
+        return { ok: false, motivo: "excecao", detalhe: String(e && e.message || e).slice(0, 200) };
+      });
+  }
+
+  /* ═══ MONTAGEM DO NÓ ═══
+     Sem autoria, sem horário, sem origem declarada pelo cliente. */
+  function montarNo(noDaCompetencia) {
+    if (!noDaCompetencia) return null;
+    var no = { competencia: noDaCompetencia.competencia, contas: {}, linhas: {},
+      total: noDaCompetencia.total, lancamentos: noDaCompetencia.lancamentos,
+      arquivoFonte: noDaCompetencia.arquivoFonte || null, detalhe: {} };
+    Object.keys(noDaCompetencia.contas || {}).forEach(function (k) {
+      var c = noDaCompetencia.contas[k];
+      no.contas[k] = { reduzido: c.reduzido, plano: c.plano, nome: c.nome,
+        linhaDRE: c.linhaDRE, valor: r2(c.valor), lancamentos: c.lancamentos };
+    });
+    Object.keys(noDaCompetencia.linhas || {}).forEach(function (k) {
+      no.linhas[k] = r2(noDaCompetencia.linhas[k]);
+    });
+    Object.keys(noDaCompetencia.detalhe || {}).forEach(function (k) {
+      var d = noDaCompetencia.detalhe[k];
+      no.detalhe[k] = { pasta: d.pasta, centro: d.centro, total: r2(d.total), linhas: d.linhas };
+    });
+    return no;
+  }
+
+  /* ═══ GRAVAÇÃO ═══
+     Uma competência por chamada, com a versão lida, para que o
+     servidor recuse gravação sobre documento que mudou no meio. */
+  function gravar(noDaCompetencia, versaoLida) {
+    var sb = SB();
+    if (!sb || typeof sb.rpc !== "function") {
+      return Promise.resolve({ ok: false, motivo: "Sem conexão com o banco." });
+    }
+    if (!CONTRATO.implantado) return Promise.resolve({ ok: false, motivo: CONTRATO.motivo });
+    if (!AUTORIZACAO.autorizado) return Promise.resolve({ ok: false, motivo: AUTORIZACAO.motivo });
+    var no = montarNo(noDaCompetencia);
+    if (!no) return Promise.resolve({ ok: false, motivo: "Nó de competência vazio." });
+
+    return sb.rpc(CONTRATO.rpcGravar, {
+      p_competencia: no.competencia, p_no: no, p_versao_lida: versaoLida
+    }).then(function (r) {
+      if (r && r.error) {
+        return { ok: false, motivo: String(r.error.message || "Falha na gravação.").slice(0, 300) };
+      }
+      return ler().then(function (rl) {
+        if (!rl.ok || !rl.existe || !rl.doc || !rl.doc.competencias) {
+          return { ok: false, motivo: "Gravação respondeu sem erro, mas a releitura não "
+            + "encontrou o documento. Nada é declarado confirmado." };
+        }
+        var gravado = rl.doc.competencias[no.competencia];
+        if (!gravado || !gravado.contas) {
+          return { ok: false, motivo: "A competência " + no.competencia
+            + " não voltou na releitura. Nada é declarado confirmado." };
+        }
+        var dif = [];
+        Object.keys(no.contas).forEach(function (k) {
+          var a = no.contas[k].valor;
+          var b = gravado.contas[k] ? gravado.contas[k].valor : null;
+          if (b === null || Math.abs(Number(b) - a) > 0.005) dif.push({ conta: k, enviado: a, lido: b });
+        });
+        if (dif.length) {
+          return { ok: false, motivo: "A releitura divergiu em " + dif.length
+            + " conta(s). A gravação não é declarada confirmada.", divergencias: dif };
+        }
+        return { ok: true, competencia: no.competencia, contas: Object.keys(no.contas).length,
+          versao: rl.versao, id: rl.id };
+      });
+    })["catch"](function (e) {
+      return { ok: false, motivo: String(e && e.message || e).slice(0, 300) };
+    });
+  }
+
+  raiz.PERSISTENCIA_V16 = {
+    CHAVE: CHAVE, CHAVE_MATRIZ: CHAVE_MATRIZ, CHAVE_MKT: CHAVE_MKT,
+    TABELA: TABELA, TABELA_DRE: TABELA_DRE,
+    CONTRATO: CONTRATO, REFERENCIA: REFERENCIA, AUTORIZACAO: AUTORIZACAO,
+    sondar: sondar, gerencia: gerencia, conferirGerenciaDaLinha: conferirGerenciaDaLinha,
+    ler: ler, lerMatriz: lerMatriz, lerMarketing: lerMarketing, lerChave: lerChave,
+    lerDRE: lerDRE, montarNo: montarNo, gravar: gravar
+  };
+})(window);
+
+/* ===== v16_ponte.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V16 · PONTE ENTRE O CONTÁBIL CONFIRMADO E A DRE, POR GRUPO
+
+   POR QUE UMA PONTE NOVA, E NÃO A DA V15
+
+   A ponte da V15 é genérica sobre o grupo — ela lê
+   `linhaTotalizadora`, `linhas` e `exercicio` do registro, e
+   funcionaria para Despesas Fixas sem uma linha de código novo.
+   Mas o ESTADO dela é único:
+
+     · `fotografar()` devolve logo se já existe fotografia, de
+       propósito, para a reversão ser exata depois de várias
+       aplicações;
+     · `reverter()` devolve só as linhas do grupo fotografado.
+
+   Usar a mesma instância para um segundo grupo faria a fotografia de
+   Despesas Fixas nunca ser tirada — porque a de Pessoal de Apoio já
+   está lá — e a reversão devolveria as linhas erradas. Seria uma
+   regressão silenciosa em Pessoal de Apoio, que é justamente o que
+   esta rodada não pode produzir.
+
+   Então a ponte da V15 fica INTACTA, respondendo por Pessoal de
+   Apoio, e esta responde pelos grupos novos com estado SEPARADO POR
+   GRUPO. A disciplina é a mesma, linha por linha; o que muda é que
+   `EST` passou a ser um mapa.
+
+   CAMINHO DO NÚMERO
+
+     lançamento (R$, por conta e centro de custo)
+       └─► conta → família → linha da DRE
+             └─► L[linhaDRE].g26[mês]      (R$ mil, dividido UMA vez)
+                   └─► L[58].g26[mês] = Σ L[59..64].g26[mês]
+
+   SINAL
+
+   A DRE guarda despesa como número POSITIVO e a subtrai uma única
+   vez. O realizado contábil entra como veio — positivo para débito,
+   negativo para crédito, conforme a regra de sinal do registro. Não
+   há inversão a fazer aqui, e inverter somaria despesa ao resultado.
+   Valor que já chega negativo da origem não é invertido de novo: a
+   regra `crédito → −|valor|` é idempotente por construção.
+
+   O QUE A LINHA 58 NÃO É
+
+   Na árvore da DRE, `TREE[49]` põe 59 a 64 no NÍVEL 3 e a 58 no
+   nível 2. `filhasDe()` devolve só nível 2 — portanto `filhasDe(58)`
+   é vazio e as seis contas NÃO são somadas automaticamente em
+   lugar nenhum. A linha 49 soma 50 e 58, nunca as seis contas.
+
+   Daí decorrem duas coisas, e as duas importam:
+
+     1. escrever nas linhas 59 a 64 não produz dupla contagem, porque
+        ninguém as soma;
+     2. a identidade 58 = Σ59..64 não é automática — ela é GARANTIDA
+        aqui, por atribuição, como a V15 faz com a linha 44. Sem
+        isso, a linha 49 carregaria um total que não corresponde às
+        suas próprias parcelas exibidas.
+
+   A LINHA 65 NÃO TEM TOTALIZADORA
+
+   O grupo marketing declara `linhaTotalizadora: null`. A linha 65 é
+   promovida na leitura da DRE e não soma filhas. A consequência
+   disso para o total de despesas está MEDIDA no módulo de medição —
+   não corrigida aqui por conta própria.
+
+   O HORIZONTE GLOBAL DO REALIZADO NÃO SE MOVE
+
+   `MES_REAL` continua 7, como na V15. Set e out aparecem na DRE
+   mensal, no acumulado e nas telas próprias — não no comparativo
+   jan–jul, que não os tem do lado orçado.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var MIL = 1000;
+  var R = function () { return raiz.REGISTRO_CONTABIL_V15; };
+  function A() { return raiz.APP; }
+  function L(id) { var a = A(); return a && a.L ? a.L[id] : null; }
+  function r2(x) { return Math.round(x * 100) / 100; }
+
+  /* Estado por grupo. Nenhum grupo vê o estado do outro. */
+  var EST = {};
+  function est(grupoId) {
+    if (!EST[grupoId]) {
+      EST[grupoId] = { original: null, aplicadas: {}, doc: null, projecoes: 0,
+        divergenciasTotalizadora: [], confirmados: {} };
+    }
+    return EST[grupoId];
+  }
+
+  function serie12(v) {
+    var o = [], i;
+    for (i = 0; i < 12; i++) o.push(Array.isArray(v) && v[i] !== undefined ? v[i] : null);
+    return o;
+  }
+  function garantirDRE(id) {
+    var l = L(id);
+    if (!l) return null;
+    if (!Array.isArray(l.g26) || l.g26.length < 12) l.g26 = serie12(l.g26);
+    return l.g26;
+  }
+  function linhasDoGrupo(g) {
+    var ids = [].concat(g.linhas || []);
+    if (g.linhaTotalizadora !== null && g.linhaTotalizadora !== undefined &&
+        ids.indexOf(g.linhaTotalizadora) < 0) ids.unshift(g.linhaTotalizadora);
+    return ids;
+  }
+
+  /* Fotografia de antes, tirada UMA VEZ por grupo e preservada: se
+     cada aplicação refotografasse, aplicar o mesmo documento três
+     vezes faria o "antes" virar o estado depois da primeira. Só
+     `reverter` a descarta. */
+  function fotografar(grupoId) {
+    var E = est(grupoId);
+    if (E.original) return;
+    var g = R().grupo(grupoId);
+    if (!g) return;
+    var o = { dre: {} };
+    linhasDoGrupo(g).forEach(function (id) {
+      var l = L(id);
+      if (l) o.dre[id] = serie12(l.g26);
+    });
+    E.original = o;
+  }
+
+  /* ═══ APLICAÇÃO ═══
+     Só projeta documento RELIDO DO BANCO E CONFERIDO. Planilha lida
+     no navegador não chega aqui: ela vira documento, o documento vai
+     ao banco, e o que volta do banco é que alimenta a DRE. */
+  function aplicar(doc, procedencia) {
+    var res = { ok: false, recusada: false, motivo: null, grupo: null, competencias: [],
+      linhasDRE: [], totalizadora: null, mesesTocados: 0, avisos: [],
+      escritas: 0, conferidas: 0, divergenciasConferencia: [] };
+
+    if (procedencia !== "banco_relido") {
+      res.recusada = true;
+      res.motivo = "Só se projeta documento relido do banco e conferido. Procedência recebida: "
+        + String(procedencia) + ".";
+      return res;
+    }
+    if (!doc || !doc.competencias || typeof doc.competencias !== "object") {
+      res.recusada = true; res.motivo = "Documento sem o nó de competências."; return res;
+    }
+    var grupoId = doc.grupo, g = R().grupo(grupoId);
+    res.grupo = grupoId;
+    if (!g) { res.recusada = true; res.motivo = "Documento de grupo desconhecido: " + String(grupoId) + "."; return res; }
+    if (!g.ativo) { res.recusada = true; res.motivo = "O grupo " + g.nome + " está declarado, não implantado."; return res; }
+    if (grupoId === "pessoal-apoio") {
+      res.recusada = true;
+      res.motivo = "Pessoal de Apoio responde pela ponte da V15, que continua intacta. "
+        + "Esta ponte não o projeta, para não concorrer com ela pela mesma linha.";
+      return res;
+    }
+    if (!A() || !A().L) { res.recusada = true; res.motivo = "DRE indisponível."; return res; }
+
+    fotografar(grupoId);
+    var E = est(grupoId);
+
+    var comps = Object.keys(doc.competencias).sort();
+    comps.forEach(function (comp) {
+      var no = doc.competencias[comp];
+      if (!no || !no.contas) { res.avisos.push("Competência " + comp + " sem contas. Ignorada."); return; }
+      var mc = R().mesDaCompetencia(comp);
+      if (!mc || mc.ano !== g.exercicio || !(mc.mes >= 1 && mc.mes <= 12)) {
+        res.avisos.push("Competência " + comp + " fora de " + g.exercicio + ". Ignorada.");
+        return;
+      }
+      var idx = mc.mes - 1;
+
+      /* Soma por linha a partir das CONTAS — nunca do nó de linhas do
+         documento, que é conferência. Duas contas podem apontar para
+         a mesma linha: é o caso de 0005 e 0008 na linha 63, e somar
+         é o comportamento correto. */
+      var porLinha = {}, tocou = false;
+      Object.keys(no.contas).forEach(function (k) {
+        var c = no.contas[k];
+        if (!c || c.valor === null || c.valor === undefined) return;
+        var reais = Number(c.valor);
+        if (!isFinite(reais)) {
+          res.avisos.push("Conta " + k + " em " + comp + " com valor não numérico. Não aplicada.");
+          return;
+        }
+        if (g.linhas.indexOf(c.linhaDRE) < 0) {
+          res.avisos.push("Conta " + k + " em " + comp + " aponta para a linha " + c.linhaDRE
+            + ", que não pertence ao grupo " + g.id + ". Não aplicada.");
+          return;
+        }
+        porLinha[c.linhaDRE] = r2((porLinha[c.linhaDRE] || 0) + reais);
+      });
+
+      if (no.linhas) {
+        Object.keys(porLinha).forEach(function (id) {
+          var gravado = no.linhas[id];
+          if (gravado === null || gravado === undefined) return;
+          if (Math.abs(Number(gravado) - porLinha[id]) > 0.005) {
+            res.avisos.push("Em " + comp + ", a linha " + id + " gravada (" + gravado
+              + ") difere da soma das suas contas (" + porLinha[id]
+              + "). Aplicada a soma das contas.");
+          }
+        });
+      }
+
+      Object.keys(porLinha).forEach(function (id) {
+        var gg = garantirDRE(Number(id));
+        if (!gg) { res.avisos.push("Linha " + id + " ausente da DRE. Não aplicada."); return; }
+        var novo = porLinha[id] / MIL;   /* conversão para R$ mil: uma única vez, aqui */
+
+        /* O QUE A PRODUÇÃO JÁ ENTREGOU NÃO É REESCRITO.
+           Regra da V15.1, mantida: num mês que a tabela da Base já
+           trouxe, esta camada CONFERE em vez de escrever. Divergência
+           é relatada e o valor da produção permanece, porque é ele
+           que a DRE usa e foi ele que a Controladoria validou. */
+        var atual = gg[idx];
+        var jaVeioDaBase = (atual !== null && atual !== undefined && isFinite(atual));
+        if (jaVeioDaBase) {
+          if (Math.abs(atual - novo) > 0.0000005) {
+            res.divergenciasConferencia.push({ linha: Number(id), mes: idx + 1,
+              producao: atual, documento: novo, diferenca: novo - atual });
+            res.avisos.push("Linha " + id + ", mês " + (idx + 1) + ": a tabela da Base traz "
+              + atual + " e o documento traz " + novo + " (R$ mil). Mantido o valor da "
+              + "produção; a divergência está registrada e não foi corrigida por conta própria.");
+          } else {
+            res.conferidas++;
+          }
+          if (res.linhasDRE.indexOf(Number(id)) < 0) res.linhasDRE.push(Number(id));
+          tocou = true;
+          return;
+        }
+
+        gg[idx] = novo;
+        if (res.linhasDRE.indexOf(Number(id)) < 0) res.linhasDRE.push(Number(id));
+        E.confirmados[id] = E.confirmados[id] || {};
+        E.confirmados[id][idx] = novo;
+        res.escritas++;
+        tocou = true;
+      });
+
+      if (tocou) {
+        E.aplicadas[comp] = true;
+        res.competencias.push(comp);
+        res.mesesTocados++;
+      }
+    });
+
+    res.totalizadora = totalizar(grupoId);
+    E.doc = doc;
+    E.projecoes++;
+    res.ok = res.competencias.length > 0;
+    if (!res.ok && !res.motivo) res.motivo = "Nenhuma competência aplicável no documento.";
+    return res;
+  }
+
+  /* ═══ LINHA 58 = SOMA DAS LINHAS 59 A 64 ═══
+
+     Assimetria deliberada, como na linha 44 da V15: as filhas são
+     CONFERIDAS contra a produção e não reescritas; a totalizadora é
+     GARANTIDA por atribuição. É o que mantém a identidade
+     58 = 59+60+61+62+63+64 verdadeira em vez de esperada.
+
+     ─── UMA DIFERENÇA EM RELAÇÃO À LINHA 44, E ELA É NECESSÁRIA ───
+
+     A V15 reescreve a linha 44 em todo mês em que ALGUMA filha tem
+     valor. Ali isso é seguro: na árvore da DRE, `TREE[44]` tem as
+     filhas 45 a 48, e a linha 44 é totalizadora pura — quem a lê já
+     a leria como soma das filhas.
+
+     A linha 58 não é isso. Ela é uma linha da Base com referência
+     importada própria, e `filhasDe(58)` é vazio: as seis contas são
+     detalhe de nível 3 e ninguém as soma. Então reescrever a 58 num
+     mês em que só quatro das seis contas têm dado trocaria o número
+     da Base por uma soma PARCIAL — e, como a linha 49 soma a 58,
+     isso REDUZIRIA a despesa operacional por ausência de dado. Seria
+     ausência virando zero pela porta de trás.
+
+     Por isso aqui a regra é mais estrita: a totalizadora só é
+     reescrita no mês em que TODAS as filhas do grupo respondem. Mês
+     com cobertura parcial fica como está, e a condição é relatada em
+     `parciais` — para ser vista, não para ser arredondada.
+
+     Grupo sem totalizadora (marketing) sai sem tocar em nada. */
+  function totalizar(grupoId) {
+    var out = { meses: 0, divergencias: [], parciais: [], serie: null };
+    var g = R().grupo(grupoId);
+    if (!g || g.linhaTotalizadora === null || g.linhaTotalizadora === undefined) return out;
+    var gt = garantirDRE(g.linhaTotalizadora);
+    if (!gt) return out;
+    var E = est(grupoId);
+    var antes = (E.original && E.original.dre[g.linhaTotalizadora]) || serie12(null);
+    var m;
+    for (m = 0; m < 12; m++) {
+      var soma = 0, responderam = 0;
+      g.linhas.forEach(function (id) {
+        var l = L(id);
+        if (!l || !Array.isArray(l.g26)) return;
+        var v = l.g26[m];
+        if (v === null || v === undefined || !isFinite(v)) return;
+        responderam++; soma += v;
+      });
+      if (!responderam) continue;
+      if (responderam < g.linhas.length) {
+        out.parciais.push({ mes: m + 1, responderam: responderam,
+          total: g.linhas.length, somaParcial: soma, valorMantido: gt[m],
+          motivo: "Cobertura parcial: a linha " + g.linhaTotalizadora + " NÃO foi "
+                + "reescrita, porque soma de " + responderam + " de " + g.linhas.length
+                + " contas não é o total do mês." });
+        continue;
+      }
+      var importado = antes[m];
+      if (importado !== null && importado !== undefined && isFinite(importado)) {
+        if (Math.abs(importado - soma) > 0.00001) {
+          out.divergencias.push({ mes: m + 1, importado: importado, somaDasFilhas: soma,
+            diferenca: soma - importado });
+        }
+      }
+      gt[m] = soma;
+      out.meses++;
+    }
+    out.serie = serie12(gt);
+    E.divergenciasTotalizadora = out.divergencias;
+    return out;
+  }
+
+  /* ═══ REVERSÃO EXATA, POR GRUPO ═══ */
+  function reverter(grupoId) {
+    var E = EST[grupoId];
+    if (!E || !E.original) {
+      return { ok: false, motivo: "Nada a reverter em " + String(grupoId)
+        + ": nenhuma projeção foi feita." };
+    }
+    var n = 0;
+    Object.keys(E.original.dre).forEach(function (id) {
+      var l = L(Number(id));
+      if (l) { l.g26 = serie12(E.original.dre[id]); n++; }
+    });
+    E.aplicadas = {}; E.confirmados = {}; E.doc = null;
+    E.divergenciasTotalizadora = [];
+    E.original = null;
+    return { ok: true, grupo: grupoId, linhas: n };
+  }
+
+  /* ═══ COBERTURA ═══
+     Lacuna no meio é dita, não arredondada para "até o mês X". */
+  function cobertura(grupoId) {
+    var g = R().grupo(grupoId);
+    var out = { linhas: [], meses: [], lacunas: [], confirmados: 0, possiveis: 0 };
+    if (!g) return out;
+    var presentes = {};
+    linhasDoGrupo(g).forEach(function (id) {
+      var l = L(id), s = l && Array.isArray(l.g26) ? l.g26 : [];
+      var com = [], m;
+      for (m = 0; m < 12; m++) {
+        if (s[m] !== null && s[m] !== undefined && isFinite(s[m])) { com.push(m + 1); presentes[m + 1] = 1; }
+      }
+      out.linhas.push({ linha: id, mesesComDado: com, n: com.length });
+      out.possiveis += 12;
+      out.confirmados += com.length;
+    });
+    out.meses = Object.keys(presentes).map(Number).sort(function (a, b) { return a - b; });
+    if (out.meses.length) {
+      var ini = out.meses[0], fim = out.meses[out.meses.length - 1], k;
+      for (k = ini; k <= fim; k++) if (!presentes[k]) out.lacunas.push(k);
+    }
+    return out;
+  }
+
+  /* ═══ ANTES E DEPOIS ═══ */
+  function antesEDepois(grupoId) {
+    var g = R().grupo(grupoId), E = EST[grupoId], out = [];
+    if (!g || !E || !E.original) return out;
+    linhasDoGrupo(g).forEach(function (id) {
+      var l = L(id);
+      var dep = l && Array.isArray(l.g26) ? l.g26 : serie12(null);
+      var ant = E.original.dre[id] || serie12(null);
+      var m;
+      for (m = 0; m < 12; m++) {
+        var a = ant[m], d = dep[m];
+        var mudou = !((a === null || a === undefined) && (d === null || d === undefined)) &&
+          (a === null || a === undefined || d === null || d === undefined || Math.abs(a - d) > 0.00001);
+        if (mudou) out.push({ linha: id, mes: m + 1, antes: a, depois: d });
+      }
+    });
+    return out;
+  }
+
+  raiz.PONTE_V16 = {
+    MIL: MIL, aplicar: aplicar, reverter: reverter, totalizar: totalizar,
+    cobertura: cobertura, antesEDepois: antesEDepois,
+    _estado: function (grupoId) { return grupoId ? EST[grupoId] : EST; }
+  };
+})(window);
+
+/* ===== v16_matriz.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V16 · HIDRATAÇÃO DA MATRIZ DE DESPESAS FIXAS
+
+   O PROBLEMA QUE ESTE MÓDULO RESOLVE
+
+   A build publicada passou pelo saneamento: `DFO_MATRIZ` continua com
+   a estrutura inteira — seis contas, sete séries, doze competências,
+   rótulos, abas e códigos de conta — e com TODOS os 504 números
+   anulados. Era a decisão correta: valor não viaja no arquivo
+   publicado, estrutura e layout ficam idênticos, e o painel já trata
+   null como N/D em toda parte.
+
+   O que faltou foi o outro lado da decisão. Associações, Deduções da
+   Receita e Pessoal de Apoio ganharam leitor do Supabase; Despesas
+   Fixas não. Resultado medido nesta rodada, no arquivo entregue:
+
+     · `DFO_MATRIZ` tem 504 células e 0 preenchidas;
+     · nada no painel a reabastece;
+     · `base()`, `prev26()` e `total()` respondem null, corretamente;
+     · `totalGeral("o27")` responde null, e por isso o adaptador da
+       linha 58 devolve null e a DRE recorre à referência da Base.
+
+   Ou seja: a peça existe, a tela existe, e a fonte não chega nela.
+   Este módulo liga a fonte — do banco, não do HTML.
+
+   DUAS CAMADAS, DUAS PROCEDÊNCIAS, SEM MISTURA
+
+     jan a ago/2026  →  da MATRIZ OFICIAL (chave despesas-fixas:matriz:2026)
+     set e out/2026  →  do CONTÁBIL confirmado (chave …:realizado:2026)
+
+   A matriz oficial declara, nos seus próprios critérios, que o
+   realizado dela vai até agosto: "Previsão 2026 = realizado de
+   janeiro a agosto + orçamento de setembro a dezembro". Então set e
+   out não estão "faltando" na matriz — eles não existiam nela. O
+   contábil os traz pela primeira vez.
+
+   REGRA DE PRECEDÊNCIA, E ELA É A MESMA DO RESTO DO PAINEL
+
+   Num mês em que a matriz JÁ traz realizado, o contábil CONFERE e não
+   escreve. Divergência é relatada e o valor da matriz permanece.
+   Escrever só onde a matriz não respondeu elimina, por construção,
+   qualquer chance desta camada alterar número homologado.
+
+   O QUE A HIDRATAÇÃO MOVE, E O QUE NÃO MOVE
+
+   Move: as telas de Despesas Fixas, que hoje mostram N/D; a previsão
+   2026, que passa a usar realizado em set e out em vez de orçamento;
+   e a base sobre a qual o orçado 2027 será calculado QUANDO houver
+   premissa.
+
+   Não move: o orçado 2027. `orc27` exige reajuste ou incremento
+   informado, e a camada 2027 da matriz oficial está vazia nas seis
+   contas. Enquanto estiver, `totalGeral("o27")` continua null, o
+   adaptador da linha 58 continua devolvendo null e a linha 58
+   continua pela referência da Base — que é exatamente o que a regra
+   pede quando não existe peça homologada.
+
+   AUSÊNCIA CONTINUA AUSÊNCIA
+
+   Célula sem valor na fonte não vira zero. Mês sem lançamento no
+   contábil não vira zero. É a regra do sistema desde o início e ela
+   não tem exceção aqui.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var SERIES = ["r22", "r23", "r24", "r25", "o26", "r26", "p26"];
+  var R = function () { return raiz.REGISTRO_CONTABIL_V15; };
+  function r2(x) { return Math.round(x * 100) / 100; }
+  function num(v) {
+    if (v === null || v === undefined || v === "") return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+
+  /* A fotografia `original` é o estado ANTERIOR a qualquer hidratação, e
+     serve para REVERTER. Ela não serve para medir impacto: na build
+     publicada ela é a matriz vazia, e comparar null com número não
+     produz delta, produz ausência.
+
+     O impacto na previsão é medido de outro jeito, e por um motivo
+     prático: a carga é idempotente e roda mais de uma vez por sessão,
+     de modo que qualquer fotografia tirada "antes do contábil" na
+     segunda carga já conteria set e out — e o delta sairia zero,
+     dizendo que nada mudou quando tudo já tinha mudado. Então o que se
+     guarda não é um retrato, é a LISTA DAS CÉLULAS que o contábil
+     escreveu (`EST.contabil`). Com ela, a previsão "antes" é
+     recalculada ignorando exatamente essas células — e o resultado é o
+     mesmo na primeira carga e na décima. */
+  var EST = { original: null, hidratada: false, fonteMatriz: null,
+    fonteContabil: null, relatorio: null, contabil: {} };
+
+  function MAT() { return raiz.DFO_MATRIZ || null; }
+
+  function serie12(v) {
+    var o = [], i;
+    for (i = 0; i < 12; i++) o.push(Array.isArray(v) && v[i] !== undefined ? v[i] : null);
+    return o;
+  }
+
+  /* Fotografia tirada uma vez, para reversão exata. */
+  function instantaneo() {
+    var m = MAT();
+    if (!m || !Array.isArray(m.contas)) return null;
+    return m.contas.map(function (c) {
+      var o = {};
+      SERIES.forEach(function (s) { o[s] = serie12(c[s]); });
+      return o;
+    });
+  }
+  function fotografar() {
+    if (EST.original) return;
+    var i = instantaneo();
+    if (i) EST.original = i;
+  }
+
+  function reverter() {
+    var m = MAT();
+    if (!EST.original || !m) return { ok: false, motivo: "Nada a reverter." };
+    m.contas.forEach(function (c, i) {
+      var o = EST.original[i];
+      if (!o) return;
+      SERIES.forEach(function (s) { c[s] = serie12(o[s]); });
+    });
+    EST.original = null; EST.hidratada = false; EST.contabil = {};
+    EST.fonteMatriz = null; EST.fonteContabil = null; EST.relatorio = null;
+    return { ok: true, contas: m.contas.length };
+  }
+
+  /* Localiza a conta do documento que corresponde à conta da matriz.
+     A correspondência é pelo CÓDIGO declarado no cabeçalho da aba, e
+     o nome só serve de conferência. Cabeçalho da aba Combustível
+     Piscinas diz "Conta 4.1.02.07.0005 + 0008": por isso a chave do
+     documento da matriz é a própria string do cabeçalho, e não um
+     código inventado. */
+  function acharNoDoc(doc, conta) {
+    if (!doc || !doc.contas) return null;
+    var alvoConta = String(conta.conta || "").trim();
+    var alvoNome = String(conta.nome || "").trim().toUpperCase();
+    var alvoAba = String(conta.aba || "").trim().toUpperCase();
+    var achado = null;
+    Object.keys(doc.contas).forEach(function (k) {
+      if (achado) return;
+      var d = doc.contas[k];
+      if (!d) return;
+      if (String(d.conta || k).trim() === alvoConta) { achado = d; return; }
+      if (String(d.aba || "").trim().toUpperCase() === alvoAba && alvoAba) { achado = d; return; }
+      if (String(d.nome || "").trim().toUpperCase() === alvoNome && alvoNome) { achado = d; return; }
+    });
+    return achado;
+  }
+
+  /* ═══ 1 · SÉRIES HISTÓRICAS E 2026, DA MATRIZ OFICIAL ═══ */
+  function hidratarDaMatriz(doc, procedencia) {
+    var out = { ok: false, contas: 0, celulas: 0, ausentes: [], avisos: [], conferidas: 0 };
+    if (procedencia !== "banco_relido") {
+      out.motivo = "Só se hidrata documento relido do banco. Procedência recebida: "
+        + String(procedencia) + ".";
+      return out;
+    }
+    var m = MAT();
+    if (!m || !Array.isArray(m.contas)) { out.motivo = "DFO_MATRIZ indisponível."; return out; }
+    if (!doc || !doc.contas) { out.motivo = "Documento de matriz sem o nó de contas."; return out; }
+    fotografar();
+
+    m.contas.forEach(function (c, i) {
+      var d = acharNoDoc(doc, c);
+      if (!d) {
+        out.ausentes.push(c.nome || c.aba || ("conta " + i));
+        return;
+      }
+      out.contas++;
+      SERIES.forEach(function (s) {
+        var vinda = d[s];
+        if (!Array.isArray(vinda)) return;
+        if (!Array.isArray(c[s]) || c[s].length < 12) c[s] = serie12(c[s]);
+        var k;
+        for (k = 0; k < 12; k++) {
+          var nv = num(vinda[k]);
+          if (nv === null) continue;              /* ausência continua ausência */
+          var atual = num(c[s][k]);
+          if (atual !== null) {
+            if (Math.abs(atual - nv) > 0.005) {
+              out.avisos.push("Conta " + (c.nome || i) + ", série " + s + ", mês " + (k + 1)
+                + ": o arquivo traz " + atual + " e o banco traz " + nv
+                + ". Mantido o valor do arquivo; a divergência está registrada.");
+            } else { out.conferidas++; }
+            continue;
+          }
+          c[s][k] = nv;
+          out.celulas++;
+        }
+      });
+    });
+    EST.fonteMatriz = { chave: doc.chave || null, versao: doc.versao || null };
+    out.ok = out.contas > 0;
+    if (!out.ok) out.motivo = "Nenhuma conta da matriz foi correspondida no documento.";
+    return out;
+  }
+
+  /* ═══ 2 · SET E OUT/2026, DO CONTÁBIL CONFIRMADO ═══
+
+     O contábil entrega por LINHA DA DRE; a matriz é por CONTA. A
+     ligação entre as duas é a mesma do registro: linha 59 é a aba
+     Água, 63 é Combustível Piscinas, e assim por diante. Nada aqui
+     reinterpreta esse vínculo — ele é lido do registro. */
+  function linhaDaAba(aba) {
+    var fam = raiz.REGISTRO_V16 && raiz.REGISTRO_V16.FAMILIAS_DFO;
+    if (!fam) return null;
+    var alvo = String(aba || "").trim().toUpperCase(), achado = null;
+    fam.forEach(function (f) {
+      if (achado) return;
+      if (String(f.aba || "").trim().toUpperCase() === alvo) achado = f.linhaDRE;
+    });
+    return achado;
+  }
+
+  function hidratarRealizadoContabil(doc, procedencia) {
+    var out = { ok: false, escritas: 0, conferidas: 0, divergencias: [],
+      competencias: [], avisos: [] };
+    if (procedencia !== "banco_relido") {
+      out.motivo = "Só se hidrata documento relido do banco. Procedência recebida: "
+        + String(procedencia) + ".";
+      return out;
+    }
+    var m = MAT();
+    if (!m || !Array.isArray(m.contas)) { out.motivo = "DFO_MATRIZ indisponível."; return out; }
+    if (!doc || !doc.competencias) { out.motivo = "Documento contábil sem o nó de competências."; return out; }
+    fotografar();
+
+    var reg = R();
+    Object.keys(doc.competencias).sort().forEach(function (comp) {
+      var no = doc.competencias[comp];
+      if (!no || !no.contas) return;
+      var mc = reg.mesDaCompetencia(comp);
+      if (!mc || mc.ano !== 2026) {
+        out.avisos.push("Competência " + comp + " fora de 2026. Não hidratada na matriz.");
+        return;
+      }
+      var idx = mc.mes - 1;
+
+      /* Soma por linha da DRE a partir das contas do documento. */
+      var porLinha = {};
+      Object.keys(no.contas).forEach(function (k) {
+        var c = no.contas[k];
+        if (!c || c.valor === null || c.valor === undefined) return;
+        var v = Number(c.valor);
+        if (!isFinite(v)) return;
+        porLinha[c.linhaDRE] = r2((porLinha[c.linhaDRE] || 0) + v);
+      });
+
+      var tocou = false;
+      m.contas.forEach(function (c) {
+        var ln = linhaDaAba(c.aba);
+        if (ln === null) {
+          out.avisos.push("A aba " + String(c.aba) + " não tem linha declarada no registro. "
+            + "Não hidratada.");
+          return;
+        }
+        if (porLinha[ln] === undefined) return;      /* sem lançamento: não escreve */
+        if (!Array.isArray(c.r26) || c.r26.length < 12) c.r26 = serie12(c.r26);
+        var atual = num(c.r26[idx]);
+        var novo = porLinha[ln];
+        if (atual !== null) {
+          if (Math.abs(atual - novo) > 0.005) {
+            out.divergencias.push({ aba: c.aba, linha: ln, mes: mc.mes,
+              matriz: atual, contabil: novo, diferenca: r2(novo - atual) });
+            out.avisos.push("Conta " + (c.nome || c.aba) + ", mês " + mc.mes
+              + ": a matriz traz " + atual + " e o contábil traz " + novo
+              + ". Mantido o valor da matriz; a divergência está registrada e não foi "
+              + "corrigida por conta própria.");
+          } else { out.conferidas++; }
+          return;
+        }
+        c.r26[idx] = novo;
+        /* Célula escrita pelo contábil: registrada para que a previsão
+           "antes" possa ser recalculada sem ela, em qualquer carga. */
+        EST.contabil[c.aba] = EST.contabil[c.aba] || {};
+        EST.contabil[c.aba][idx] = true;
+        out.escritas++;
+        tocou = true;
+      });
+      if (tocou && out.competencias.indexOf(comp) < 0) out.competencias.push(comp);
+    });
+
+    EST.fonteContabil = { chave: doc.chave || null, versao: doc.versao || null };
+    EST.hidratada = true;
+    out.ok = out.escritas > 0 || out.conferidas > 0;
+    if (!out.ok) out.motivo = "Nenhuma célula de realizado foi escrita nem conferida.";
+    return out;
+  }
+
+  /* ═══ 3 · RESUMO E TOTAL, RECALCULADOS DA PRÓPRIA SÉRIE ═══
+
+     `DFO_MATRIZ.resumo` e `.total` não são lidos por nenhuma tela — o
+     módulo lê `contas` e recalcula totais por conta. Eles ficariam
+     nulos ao lado de séries preenchidas, o que é uma inconsistência
+     interna à espera de enganar quem leia o objeto. São recalculados
+     da MESMA série que o painel usa, nunca de um segundo cálculo. */
+  function recalcularResumo() {
+    var m = MAT();
+    if (!m || !Array.isArray(m.contas)) return { ok: false };
+    var tot = {}, n = 0;
+    SERIES.forEach(function (s) { tot[s] = null; });
+    m.resumo = m.resumo || {};
+    m.contas.forEach(function (c) {
+      var o = {};
+      SERIES.forEach(function (s) {
+        var t = 0, algum = false, k;
+        for (k = 0; k < 12; k++) {
+          var v = num(Array.isArray(c[s]) ? c[s][k] : null);
+          if (v === null) continue;
+          algum = true; t += v;
+        }
+        o[s] = algum ? r2(t) : null;
+        if (algum) tot[s] = r2((tot[s] === null ? 0 : tot[s]) + o[s]);
+      });
+      m.resumo[c.nome] = o;
+      n++;
+    });
+    m.total = tot;
+    return { ok: true, contas: n, total: tot };
+  }
+
+  /* ═══ COBERTURA DA MATRIZ ═══
+     Quantas células de cada série existem, e onde ficam as lacunas.
+     Serve para dizer "realizado até out, sem nov e dez" em vez de
+     "realizado do ano". */
+  function cobertura() {
+    var m = MAT();
+    var out = { contas: [], series: {}, ok: !!m };
+    if (!m || !Array.isArray(m.contas)) return out;
+    SERIES.forEach(function (s) { out.series[s] = { celulas: 0, possiveis: 0, meses: {} }; });
+    m.contas.forEach(function (c) {
+      var reg = { nome: c.nome, aba: c.aba, conta: c.conta, series: {} };
+      SERIES.forEach(function (s) {
+        var com = [], k;
+        for (k = 0; k < 12; k++) {
+          if (num(Array.isArray(c[s]) ? c[s][k] : null) !== null) {
+            com.push(k + 1);
+            out.series[s].celulas++;
+            out.series[s].meses[k + 1] = (out.series[s].meses[k + 1] || 0) + 1;
+          }
+        }
+        out.series[s].possiveis += 12;
+        reg.series[s] = com;
+      });
+      out.contas.push(reg);
+    });
+    return out;
+  }
+
+  /* ═══ IMPACTO NA PREVISÃO 2026 ═══
+     prev26 é a fórmula da própria matriz: H = IF(G="";F;G) — ou seja,
+     realizado quando existe, orçado quando não. Escrever set e out no
+     realizado muda a previsão desses dois meses, e só deles. O efeito
+     é MEDIDO contra a fotografia, não estimado. */
+  function impactoPrevisao() {
+    var m = MAT(), out = { ok: false, contas: [], celulasDoContabil: 0,
+      nota: "Previsão 2026 = realizado quando existe, orçado quando não "
+          + "(H = IF(G=\"\";F;G), fórmula da própria matriz). O \"antes\" é a "
+          + "previsão da matriz oficial, recalculada sem as células que o "
+          + "contábil escreveu.",
+      total: { antes: null, depois: null, delta: null } };
+    if (!m || !Array.isArray(m.contas)) { out.motivo = "DFO_MATRIZ indisponível."; return out; }
+    var ta = 0, td = 0, algumA = false, algumD = false;
+    m.contas.forEach(function (c) {
+      var doContabil = EST.contabil[c.aba] || {};
+      var a = 0, d = 0, aa = false, dd = false, k, n = 0;
+      for (k = 0; k < 12; k++) {
+        var o26 = num(Array.isArray(c.o26) ? c.o26[k] : null);
+        var r26 = num(Array.isArray(c.r26) ? c.r26[k] : null);
+        /* depois: a previsão como está agora */
+        var vd = r26 !== null ? r26 : o26;
+        /* antes: a mesma fórmula, ignorando a célula que o contábil
+           escreveu — ali o realizado não existia, e a previsão usava
+           o orçado */
+        var r26a = doContabil[k] ? null : r26;
+        var va = r26a !== null ? r26a : o26;
+        if (doContabil[k]) n++;
+        if (va !== null) { a += va; aa = true; }
+        if (vd !== null) { d += vd; dd = true; }
+      }
+      out.celulasDoContabil += n;
+      var A = aa ? r2(a) : null, D = dd ? r2(d) : null;
+      if (A !== null) { ta += A; algumA = true; }
+      if (D !== null) { td += D; algumD = true; }
+      out.contas.push({ nome: c.nome, aba: c.aba, antes: A, depois: D,
+        celulasDoContabil: n,
+        delta: (A === null || D === null) ? null : r2(D - A) });
+    });
+    out.total.antes = algumA ? r2(ta) : null;
+    out.total.depois = algumD ? r2(td) : null;
+    out.total.delta = (out.total.antes === null || out.total.depois === null)
+      ? null : r2(out.total.depois - out.total.antes);
+    out.ok = true;
+    return out;
+  }
+
+  /* ═══ CAMADA 2027 — ESTADO HONESTO ═══
+     Nem o arquivo nem o banco inventam premissa. Esta função apenas
+     RELATA se existe orçado 2027 em alguma conta, porque é disso que
+     depende a linha 58 responder por peça ou por referência. */
+  function estado2027() {
+    var D = raiz.DFO;
+    var out = { ok: !!D, contas: [], comOrcado: 0, totalGeral: null,
+      premissasInformadas: 0 };
+    if (!D || !Array.isArray(D.CONTAS)) { out.motivo = "Módulo DFO indisponível."; return out; }
+    D.CONTAS.forEach(function (c) {
+      var t = D.total(c, "o27");
+      var pr = 0, k;
+      for (k = 0; k < 12; k++) {
+        if (num(D.valor(c, "reajuste", k)) !== null) pr++;
+        if (num(D.valor(c, "incremento", k)) !== null) pr++;
+      }
+      out.premissasInformadas += pr;
+      if (t !== null && t !== undefined) out.comOrcado++;
+      out.contas.push({ id: c.id, nome: c.nome, orcado2027: t, premissas: pr });
+    });
+    out.totalGeral = D.totalGeral("o27");
+    out.veredito = out.comOrcado === 0
+      ? "Nenhuma das seis contas tem orçado 2027. O adaptador da linha 58 devolve null "
+        + "e a linha 58 permanece com a referência da Base — comportamento correto "
+        + "quando não existe peça homologada."
+      : out.comOrcado + " de " + out.contas.length + " contas têm orçado 2027. O "
+        + "adaptador responde pela soma das que têm, e as demais não são contadas como zero.";
+    return out;
+  }
+
+  raiz.MATRIZ_V16 = {
+    SERIES: SERIES,
+    hidratarDaMatriz: hidratarDaMatriz,
+    hidratarRealizadoContabil: hidratarRealizadoContabil,
+    recalcularResumo: recalcularResumo,
+    cobertura: cobertura, impactoPrevisao: impactoPrevisao, estado2027: estado2027,
+    reverter: reverter, linhaDaAba: linhaDaAba,
+    _estado: function () { return EST; }
+  };
+})(window);
+
+/* ===== v16_adaptadores.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V16 · ADAPTADORES POR CONTA — LINHAS 59 A 64
+
+   O QUE EXISTE HOJE
+
+   Há um adaptador só para Despesas Fixas, na linha 58, e ele devolve
+   `DFO.totalGeral("o27")` — a soma das seis contas. As linhas 59 a 64
+   não têm ponte nem adaptador: elas caem na referência importada da
+   Base. É exatamente a assimetria que a V15 encontrou entre a linha
+   44 e as linhas 45 a 48, e que produziu uma divergência de origem
+   que pareceu divergência de orçamento.
+
+   O QUE ESTA RODADA ACRESCENTA
+
+   Um adaptador por conta, lendo a MESMA fonte do adaptador da linha
+   58 — a peça DFO — com o mesmo arredondamento e a mesma regra de
+   ausência. Assim a linha 58 e as suas seis contas passam a responder
+   pela mesma origem, e a identidade entre elas deixa de depender de
+   coincidência.
+
+   O ADAPTADOR DA LINHA 58 NÃO É TOCADO.
+   Está homologado e é consumido pela DRE hoje. Os seis novos entram
+   ao lado dele, no mesmo array, por `push` — `ADAPTADORES` é exportado
+   por referência de propósito, e `integracoes()` é remontado a cada
+   leitura. Nenhuma linha de código existente muda.
+
+   ─── POR QUE ISTO NÃO DUPLICA NADA ───
+
+   Na árvore da DRE, `TREE[49]` põe as contas 59 a 64 no nível 3.
+   `filhasDe()` devolve só nível 2. Logo:
+
+     · `filhasDe(58)` é vazio — a linha 58 nunca soma as seis contas;
+     · `filhasDe(49)` é [50, 58] — a linha 49 nunca vê as seis contas.
+
+   As linhas 59 a 64 são DETALHE DE LEITURA. Fazê-las responder por
+   peça muda o que se lê nelas e não muda nenhum total. A prova disso
+   não está neste comentário: está medida no módulo de medição, antes
+   e depois, com a árvore real.
+
+   ─── CAMADA CONFIRMADA, NÃO RASCUNHO ───
+
+   A V12.1 envolveu `ler()` do adaptador da linha 58 para que rascunho
+   em edição não chegasse à DRE. O motivo foi medido na V11.1: um
+   rascunho em UMA das seis contas fazia o adaptador publicar
+   orcado2027 = 0 com curva de doze zeros, apagando a referência de
+   R$ 1.370,76 mil.
+
+   Aquele envelope roda antes deste bloco e envolveu apenas a linha
+   58 — ele não alcança adaptadores registrados depois. Então a mesma
+   guarda é implementada AQUI, com a mesma semântica e lendo a mesma
+   medida pública (`SOGIPA_MEMORIA.foraDoBanco("DFO")`):
+
+     peça limpa    → o que ela calcula É o confirmado, e fica em cache
+     peça suja     → devolve o último confirmado
+     suja e sem    → devolve null, e a linha recorre à referência
+     confirmado       importada, que é o certo quando não há orçamento
+                      confirmado aplicável
+     medição cega  → tratada como suja, nunca como limpa
+
+   Usar a mesma medida pública, e não uma contagem própria, é o que
+   impede a linha 58 e as suas contas de discordarem sobre o que é
+   rascunho.
+
+   ─── AUSÊNCIA NÃO É ZERO ───
+
+   Conta sem orçado 2027 devolve null, e a linha segue pela referência
+   da Base. Não se inventa valor para transformar todas as linhas em
+   PEÇA: hoje, com a camada 2027 da matriz oficial vazia, TODAS as
+   seis devolvem null — e é assim que deve ser.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var ESTADO = { ok: false, motivo: null, registrados: [], jaRegistrado: false };
+  var CONFIRMADO = {};     /* linha → último valor confirmado */
+
+  function D() { return raiz.DFO; }
+  function DRE() { return raiz.DRE_CONSOLIDADA; }
+
+  /* ═══ A PEÇA ESTÁ SUJA? ═══
+     Prefere a medida pública da V12.1, que é a mesma que a guarda da
+     linha 58 usa. Falha de medição NÃO devolve "limpo": devolver
+     limpo seria afirmar "nada pendente" sem ter conseguido olhar. */
+  function sujo() {
+    var M = raiz.SOGIPA_MEMORIA, d = D();
+    var cego = false, celulas = 0, origem = null;
+
+    if (!d || !d.REPO || typeof d.REPO.exportar !== "function") {
+      return { celulas: 0, cego: true, bloqueia: true, origem: "peça ausente" };
+    }
+    try {
+      var l = d.REPO.exportar();
+      if (!Array.isArray(l)) cego = true;
+    } catch (e) { cego = true; }
+
+    if (M && typeof M.foraDoBanco === "function") {
+      origem = "SOGIPA_MEMORIA";
+      try { celulas = Number(M.foraDoBanco("DFO")) || 0; }
+      catch (e) { cego = true; }
+    } else {
+      origem = "REPO.naoSalvas";
+      try { celulas = (typeof d.REPO.naoSalvas === "function" ? Number(d.REPO.naoSalvas()) : 0) || 0; }
+      catch (e) { cego = true; }
+    }
+    return { celulas: celulas, cego: cego, bloqueia: celulas > 0 || cego, origem: origem };
+  }
+
+  /* Leitura crua de uma conta, sem guarda: é o que a peça calcula. */
+  function cru(contaId) {
+    var d = D();
+    if (!d || typeof d.contaById !== "function") return null;
+    var c = d.contaById(contaId);
+    if (!c) return null;
+    var t = d.total(c, "o27");
+    if (t === null || t === undefined) return null;
+    var curva = typeof d.serie === "function" ? d.serie(c, "o27") : null;
+    return { orcado2027: t, curva2027: curva,
+      nota: "Conta " + (c.conta || c.id) + " da matriz de Despesas Fixas." };
+  }
+
+  /* Leitura com a guarda da camada confirmada. */
+  function lerConta(linha, contaId) {
+    var s = sujo();
+    if (!s.bloqueia) {
+      var v = cru(contaId);
+      if (v !== null && v !== undefined) CONFIRMADO[linha] = JSON.parse(JSON.stringify(v));
+      else delete CONFIRMADO[linha];
+      return v;
+    }
+    return Object.prototype.hasOwnProperty.call(CONFIRMADO, linha)
+      ? JSON.parse(JSON.stringify(CONFIRMADO[linha])) : null;
+  }
+
+  /* ═══ REGISTRO ═══
+     Idempotente: reexecutar não duplica adaptador. Uma linha que já
+     tenha adaptador NÃO é sobrescrita — inclusive a 58. */
+  function registrar() {
+    ESTADO.registrados = [];
+    var dre = DRE();
+    if (!dre || !Array.isArray(dre.ADAPTADORES)) {
+      ESTADO.ok = false;
+      ESTADO.motivo = "DRE_CONSOLIDADA.ADAPTADORES indisponível. Nenhum adaptador registrado.";
+      return ESTADO;
+    }
+    var reg = raiz.REGISTRO_V16;
+    if (!reg || !Array.isArray(reg.FAMILIAS_DFO)) {
+      ESTADO.ok = false;
+      ESTADO.motivo = "O registro da V16 não está presente. Nenhum adaptador registrado.";
+      return ESTADO;
+    }
+    var d = D();
+    var existentes = {}, meus = {};
+    dre.ADAPTADORES.forEach(function (a) {
+      if (!a || a.linha === undefined) return;
+      existentes[a.linha] = true;
+      if (a.v16) meus[a.linha] = true;
+    });
+
+    /* uma entrada por LINHA, não por família: 0005 e 0008 vão ambas
+       para a 63 e a peça já as consolida numa conta só. */
+    var porLinha = {};
+    reg.FAMILIAS_DFO.forEach(function (f) {
+      if (porLinha[f.linhaDRE]) return;
+      porLinha[f.linhaDRE] = f;
+    });
+
+    Object.keys(porLinha).map(Number).sort(function (a, b) { return a - b; }).forEach(function (linha) {
+      var f = porLinha[linha];
+      if (meus[linha]) {
+        /* Já registrado por esta camada numa chamada anterior. Registrar
+           de novo duplicaria adaptador para a mesma linha. */
+        ESTADO.registrados.push({ linha: linha, registrado: true, jaEstava: true,
+          conta: f.conta, aba: f.aba,
+          motivo: "Adaptador da V16 já estava registrado. Reexecutar não duplica." });
+        return;
+      }
+      if (existentes[linha]) {
+        ESTADO.registrados.push({ linha: linha, registrado: false,
+          motivo: "A linha já tem adaptador ou ponte de outra camada. Não foi sobrescrita." });
+        return;
+      }
+      /* id da conta na peça: resolvido pelo código declarado na aba,
+         nunca por posição. */
+      var contaId = null;
+      if (d && Array.isArray(d.CONTAS)) {
+        d.CONTAS.forEach(function (c) {
+          if (contaId) return;
+          if (String(c.aba || "").trim().toUpperCase() === String(f.aba || "").trim().toUpperCase()) {
+            contaId = c.id;
+          }
+        });
+      }
+      if (!contaId) {
+        ESTADO.registrados.push({ linha: linha, registrado: false,
+          motivo: "A aba " + String(f.aba) + " não foi encontrada na peça DFO. "
+                + "Sem correspondência comprovada, nenhum adaptador é criado." });
+        return;
+      }
+      dre.ADAPTADORES.push({
+        linha: linha, nome: f.rotulo, gerencia: "Manutenção", natureza: "Despesa",
+        v16: true, conta: f.conta, aba: f.aba, contaId: contaId,
+        ler: (function (ln, cid) {
+          return function () { return lerConta(ln, cid); };
+        })(linha, contaId)
+      });
+      existentes[linha] = true;
+      ESTADO.registrados.push({ linha: linha, registrado: true, conta: f.conta,
+        aba: f.aba, contaId: contaId });
+    });
+
+    ESTADO.jaRegistrado = true;
+    var n = ESTADO.registrados.filter(function (r) { return r.registrado; }).length;
+    var novos = ESTADO.registrados.filter(function (r) { return r.registrado && !r.jaEstava; }).length;
+    ESTADO.ok = n > 0;
+    ESTADO.motivo = n + " adaptador(es) de conta ativo(s), " + novos + " registrado(s) "
+      + "nesta chamada. O adaptador da linha 58 não foi alterado.";
+    return ESTADO;
+  }
+
+  /* Semeia a camada confirmada na abertura, como a V12.1 faz: assim,
+     se alguma coisa editar a peça antes da primeira leitura da DRE, já
+     existe confirmado a servir. */
+  function semear() {
+    var dre = DRE();
+    if (!dre || !Array.isArray(dre.ADAPTADORES)) return;
+    dre.ADAPTADORES.forEach(function (a) {
+      if (a && a.v16 && typeof a.ler === "function") { try { a.ler(); } catch (e) { } }
+    });
+  }
+
+  function diagnostico() {
+    var dre = DRE(), out = { registrados: ESTADO.registrados.slice(), sujo: sujo(),
+      confirmados: Object.keys(CONFIRMADO).map(Number), linhas: [] };
+    if (!dre || !Array.isArray(dre.ADAPTADORES)) return out;
+    dre.ADAPTADORES.forEach(function (a) {
+      if (!a || a.linha === undefined) return;
+      var r = null;
+      try { r = a.ler(); } catch (e) { r = null; }
+      out.linhas.push({ linha: a.linha, nome: a.nome, v16: !!a.v16,
+        responde: !!(r && r.orcado2027 !== null && r.orcado2027 !== undefined),
+        orcado2027: r ? r.orcado2027 : null });
+    });
+    out.linhas.sort(function (x, y) { return x.linha - y.linha; });
+    return out;
+  }
+
+  registrar();
+  semear();
+
+  raiz.ADAPTADORES_V16 = {
+    ESTADO: ESTADO, registrar: registrar, semear: semear,
+    sujo: sujo, cru: cru, lerConta: lerConta, diagnostico: diagnostico,
+    _confirmado: function () { return CONFIRMADO; }
+  };
+})(window);
+
+/* ===== v16_medicao.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V16 · MEDIÇÃO — O QUE A INTEGRAÇÃO MOVE E O QUE NÃO MOVE
+
+   Este módulo não escreve nada e não desenha nada. Ele MEDE, com a
+   árvore e as funções reais da DRE, as quatro perguntas que a rodada
+   tem obrigação de responder com número e não com adjetivo:
+
+     1. a linha 58 bate com a soma das linhas 59 a 64, mês a mês e no
+        ano?
+     2. a linha 49 é composta por quais parcelas, e elas fecham?
+     3. a linha 43 e o Resultado Operacional se movem?
+     4. alguma linha é contada duas vezes, ou nenhuma vez?
+
+   POR QUE A PERGUNTA 4 NÃO É RETÓRICA
+
+   A linha 65 é promovida na leitura (`PROMOVIDAS = { 65: 49 }`) para
+   aparecer como despesa própria em vez de enterrada em Despesas de
+   Funcionamento. A promoção a retira da soma da linha-mãe — é o que
+   o comentário do painel diz, e está correto para não contar duas
+   vezes. Mas o acumulador do total de despesas é `DESP_OPER`, que
+   NÃO inclui a 65. Então convém medir, em vez de supor, se a linha 65
+   entra no total uma vez, duas ou nenhuma. A medição devolve o
+   número; a decisão sobre o que fazer com ele não é desta camada.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  function A() { return raiz.APP; }
+  function DRE() { return raiz.DRE_CONSOLIDADA; }
+  function r3(x) { return Math.round(x * 1000) / 1000; }
+
+  function valor(id, camada) {
+    var d = DRE();
+    if (!d || typeof d.valorLinha !== "function") return null;
+    var r;
+    try { r = d.valorLinha(id, camada); } catch (e) { return null; }
+    return r && r.valor !== undefined ? r : null;
+  }
+
+  function g26(id) {
+    var a = A();
+    var l = a && a.L ? a.L[id] : null;
+    return l && Array.isArray(l.g26) ? l.g26 : null;
+  }
+
+  /* ═══ 1 · LINHA 58 CONTRA A SOMA DAS SEIS CONTAS ═══
+     Mede nas duas camadas que existem: o realizado 2026 (`g26`, que é
+     onde o contábil entra) e o orçado 2027 (que é onde o adaptador
+     entra). Ausência não é zero em nenhuma das duas: mês sem nenhuma
+     conta é relatado como ausente, não como zero. */
+  function totalizadora() {
+    var FILHAS = [59, 60, 61, 62, 63, 64];
+    var out = { realizado2026: { meses: [], anual: null, divergencias: 0 },
+      orcado2027: { linha58: null, somaFilhas: null, delta: null, filhasQueResponderam: 0 } };
+
+    var s58 = g26(58), m;
+    var tot58 = 0, totF = 0, alg58 = false, algF = false;
+    for (m = 0; m < 12; m++) {
+      var v58 = s58 && s58[m] !== null && s58[m] !== undefined && isFinite(s58[m]) ? Number(s58[m]) : null;
+      var soma = 0, algum = false;
+      FILHAS.forEach(function (id) {
+        var s = g26(id);
+        var v = s && s[m] !== null && s[m] !== undefined && isFinite(s[m]) ? Number(s[m]) : null;
+        if (v === null) return;
+        algum = true; soma += v;
+      });
+      var sf = algum ? r3(soma) : null;
+      var delta = (v58 === null || sf === null) ? null : r3(v58 - sf);
+      if (delta !== null && Math.abs(delta) > 0.00001) out.realizado2026.divergencias++;
+      out.realizado2026.meses.push({ mes: m + 1, linha58: v58, somaFilhas: sf, delta: delta });
+      if (v58 !== null) { tot58 += v58; alg58 = true; }
+      if (sf !== null) { totF += sf; algF = true; }
+    }
+    out.realizado2026.anual = { linha58: alg58 ? r3(tot58) : null,
+      somaFilhas: algF ? r3(totF) : null,
+      delta: (alg58 && algF) ? r3(tot58 - totF) : null };
+
+    var r58 = valor(58, "orcado2027");
+    out.orcado2027.linha58 = r58 ? r58.valor : null;
+    out.orcado2027.fonte58 = r58 ? r58.fonte : null;
+    var sF = 0, algum2 = false;
+    FILHAS.forEach(function (id) {
+      var r = valor(id, "orcado2027");
+      if (!r || r.valor === null || r.valor === undefined) return;
+      algum2 = true; sF += r.valor;
+      out.orcado2027.filhasQueResponderam++;
+    });
+    out.orcado2027.somaFilhas = algum2 ? r3(sF) : null;
+    out.orcado2027.delta = (out.orcado2027.linha58 === null || out.orcado2027.somaFilhas === null)
+      ? null : r3(out.orcado2027.linha58 - out.orcado2027.somaFilhas);
+    return out;
+  }
+
+  /* ═══ 2 · COMPOSIÇÃO DAS LINHAS 49 E 43 ═══
+     Lê as filhas pela função real da DRE — não por uma lista repetida
+     aqui — e compara o valor da linha com a soma das suas parcelas e
+     com a referência importada dela própria. */
+  function composicao(camada) {
+    camada = camada || "orcado2027";
+    var d = DRE(), out = { camada: camada, linhas: [] };
+    if (!d || typeof d.filhasDe !== "function") return out;
+
+    [49, 43, 58].forEach(function (id) {
+      var r = valor(id, camada);
+      var filhas = d.filhasDe(id) || [];
+      var parcelas = [], soma = 0, algum = false;
+      filhas.forEach(function (f) {
+        var rf = valor(f[0], camada);
+        var v = rf && rf.valor !== null && rf.valor !== undefined ? rf.valor : null;
+        parcelas.push({ linha: f[0], valor: v, fonte: rf ? rf.fonte : null });
+        if (v !== null) { soma += v; algum = true; }
+      });
+      out.linhas.push({ linha: id, valor: r ? r.valor : null, fonte: r ? r.fonte : null,
+        somaDeFilhas: r ? !!r.somaDeFilhas : false,
+        parcial: r ? !!r.parcial : false,
+        referenciaImportada: r && r.integra ? (r.integra.referenciaImportada || null) : null,
+        filhas: parcelas,
+        somaDasParcelas: algum ? r3(soma) : null,
+        delta: (r && r.valor !== null && algum) ? r3(r.valor - soma) : null });
+    });
+    return out;
+  }
+
+  /* ═══ 3 · A LINHA 65 ENTRA NO TOTAL? ═══
+     Pergunta respondida por teste, não por leitura de comentário:
+     soma-se `DESP_OPER` com a função real e verifica-se se o valor da
+     linha 65 está contido no resultado, direta ou indiretamente. */
+  function linha65() {
+    var a = A(), d = DRE();
+    var out = { valor: null, fonte: null, emDESP_OPER: null, emFilhasDe49: null,
+      promovida: null, veredito: null };
+    if (!a || !Array.isArray(a.DESP_OPER) || !d) return out;
+    var r = valor(65, "orcado2027");
+    out.valor = r ? r.valor : null;
+    out.fonte = r ? r.fonte : null;
+    out.emDESP_OPER = a.DESP_OPER.indexOf(65) >= 0;
+    out.promovida = !!(d.PROMOVIDAS && d.PROMOVIDAS[65] !== undefined);
+    var filhas49 = (d.filhasDe(49) || []).map(function (f) { return f[0]; });
+    out.emFilhasDe49 = filhas49.indexOf(65) >= 0;
+    out.filhasDe49 = filhas49;
+
+    var r49 = valor(49, "orcado2027");
+    out.linha49 = r49 ? r49.valor : null;
+    out.linha49SomaDeFilhas = r49 ? !!r49.somaDeFilhas : false;
+    out.linha49ReferenciaImportada = r49 && r49.integra
+      ? (r49.integra.referenciaImportada || null) : null;
+
+    if (out.emDESP_OPER && out.emFilhasDe49) {
+      out.veredito = "A linha 65 está em DESP_OPER E entre as filhas da 49: entraria "
+        + "DUAS VEZES no total de despesas.";
+    } else if (out.emDESP_OPER || out.emFilhasDe49) {
+      out.veredito = "A linha 65 entra uma vez no total de despesas, "
+        + (out.emDESP_OPER ? "pelo acumulador DESP_OPER." : "pela soma das filhas da linha 49.");
+    } else if (out.linha49SomaDeFilhas) {
+      out.veredito = "A linha 65 NÃO entra no total de despesas: está fora de DESP_OPER, "
+        + "fora das filhas da linha 49, e a linha 49 está respondendo pela soma das "
+        + "filhas — portanto a referência importada da 49, que a contém, não é usada. "
+        + "Condição preexistente a esta rodada; a correção muda o Resultado "
+        + "Operacional e depende de autorização.";
+    } else {
+      out.veredito = "A linha 65 está fora de DESP_OPER e fora das filhas da 49, mas a "
+        + "linha 49 não está somando filhas: ela responde pela referência importada, "
+        + "que contém a 65. Nesse estado a 65 entra no total uma vez, por dentro da 49.";
+    }
+    return out;
+  }
+
+  /* ═══ 4 · RESULTADO OPERACIONAL, ANTES E DEPOIS ═══
+     Fotografia tirada por quem chama, antes de aplicar; a comparação
+     é contra ela. Nada é estimado. */
+  var FOTO = null;
+  function fotografarTotais() {
+    var d = DRE();
+    if (!d || typeof d.totais !== "function") return null;
+    var t;
+    try { t = d.totais(); } catch (e) { return null; }
+    FOTO = { recB: t.recB, opexB: t.opexB, resB: t.resB,
+      recP: t.recP, opexP: t.opexP, resP: t.resP,
+      linha43: (valor(43, "orcado2027") || {}).valor,
+      linha49: (valor(49, "orcado2027") || {}).valor,
+      linha58: (valor(58, "orcado2027") || {}).valor };
+    return FOTO;
+  }
+  function compararTotais() {
+    var d = DRE(), out = { ok: false };
+    if (!FOTO) { out.motivo = "Sem fotografia de totais: chame fotografarTotais() antes."; return out; }
+    if (!d || typeof d.totais !== "function") { out.motivo = "DRE indisponível."; return out; }
+    var t;
+    try { t = d.totais(); } catch (e) { out.motivo = "Falha ao recalcular totais."; return out; }
+    var agora = { recB: t.recB, opexB: t.opexB, resB: t.resB,
+      recP: t.recP, opexP: t.opexP, resP: t.resP,
+      linha43: (valor(43, "orcado2027") || {}).valor,
+      linha49: (valor(49, "orcado2027") || {}).valor,
+      linha58: (valor(58, "orcado2027") || {}).valor };
+    out.antes = FOTO; out.depois = agora; out.deltas = {}; out.mudou = [];
+    Object.keys(agora).forEach(function (k) {
+      var a = FOTO[k], b = agora[k];
+      var dd = (a === null || a === undefined || b === null || b === undefined)
+        ? null : r3(b - a);
+      out.deltas[k] = dd;
+      var mudou = (a === null || a === undefined) !== (b === null || b === undefined) ||
+        (dd !== null && Math.abs(dd) > 0.00001);
+      if (mudou) out.mudou.push(k);
+    });
+    out.ok = true;
+    return out;
+  }
+
+  /* ═══ HORIZONTE DO REALIZADO ═══
+     O horizonte global não pode avançar enquanto houver competência
+     sem dado. Esta função só RELATA — ela não move MES_REAL. */
+  function horizonte() {
+    var a = A();
+    var out = { mesReal: a && a.MES_REAL !== undefined ? a.MES_REAL : null, linhas: [] };
+    [58, 59, 60, 61, 62, 63, 64, 65].forEach(function (id) {
+      var s = g26(id), com = [], m;
+      for (m = 0; m < 12; m++) {
+        if (s && s[m] !== null && s[m] !== undefined && isFinite(s[m])) com.push(m + 1);
+      }
+      var lac = [];
+      if (com.length) {
+        var k;
+        for (k = com[0]; k <= com[com.length - 1]; k++) if (com.indexOf(k) < 0) lac.push(k);
+      }
+      out.linhas.push({ linha: id, meses: com, lacunas: lac });
+    });
+    return out;
+  }
+
+  function tudo() {
+    return { totalizadora: totalizadora(), composicao: composicao("orcado2027"),
+      composicaoRealizado: composicao("base2026"),
+      linha65: linha65(), horizonte: horizonte(),
+      matriz2027: raiz.MATRIZ_V16 ? raiz.MATRIZ_V16.estado2027() : null,
+      adaptadores: raiz.ADAPTADORES_V16 ? raiz.ADAPTADORES_V16.diagnostico() : null };
+  }
+
+  raiz.MEDICAO_V16 = {
+    totalizadora: totalizadora, composicao: composicao, linha65: linha65,
+    fotografarTotais: fotografarTotais, compararTotais: compararTotais,
+    horizonte: horizonte, tudo: tudo, valor: valor, g26: g26
+  };
+})(window);
+
+/* ===== v16_core.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V16 · NÚCLEO — ORDEM DE PARTIDA DAS DESPESAS FIXAS
+
+   ORDEM, E CADA PASSO TEM MOTIVO
+
+     1. sonda o contrato de Despesas Fixas — nenhuma RPC é presumida
+     2. lê a MATRIZ oficial do banco e hidrata jan a ago/2026
+     3. lê o CONTÁBIL confirmado e hidrata set e out/2026, só onde a
+        matriz não respondeu
+     4. recalcula resumo e total da matriz, da mesma série
+     5. lê as séries da tabela da Base DRE, para conferência
+     6. projeta na DRE o que foi relido: linhas 59 a 64, e a 58 por
+        atribuição da soma
+     7. projeta o marketing na linha 65
+     8. registra os adaptadores por conta — que hoje devolvem null,
+        porque não há orçado 2027, e por isso a DRE preserva a BASE
+     9. mede o que mudou, e só repinta se algo mudou
+
+   PARTIDA SEM INTERFACE
+
+   Nenhum botão, nenhuma gaveta, nenhum card, nenhum aviso visual.
+   Esta é camada de PROCESSAMENTO: ela não depende de ninguém clicar
+   em nada nem de qual módulo está aberto, e não insere, move ou
+   remove um único elemento da tela.
+
+   IDEMPOTÊNCIA
+
+   `garantirCarga` pode ser chamada quantas vezes for. Só projeta o
+   que veio do banco, por atribuição. Dez chamadas dão o resultado de
+   uma.
+
+   O HORIZONTE GLOBAL NÃO AVANÇA
+
+   `MES_REAL` continua 7. Esta camada relata a cobertura real de cada
+   linha, com as lacunas nomeadas, e não move o horizonte — porque
+   mover o horizonte com competências incompletas faria o comparativo
+   jan–nov confrontar realizado de dez meses com orçado de onze.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var GRUPO = "despesas-fixas";
+  var GRUPO_MKT = "marketing";
+
+  var E = {
+    sondado: false, carregado: false, carregando: null,
+    matriz: null, contabil: null, marketing: null, dre: null,
+    hidratacaoMatriz: null, hidratacaoContabil: null, resumo: null,
+    projecao: null, projecaoMkt: null, cobertura: null,
+    medicao: null, totaisAntes: null, totaisDepois: null,
+    adaptadores: null, avisos: [], erro: null
+  };
+
+  function P() { return raiz.PERSISTENCIA_V16; }
+  function PT() { return raiz.PONTE_V16; }
+  function M() { return raiz.MATRIZ_V16; }
+  function R() { return raiz.REGISTRO_CONTABIL_V15; }
+
+  function aviso(t) { if (t) E.avisos.push(t); }
+
+  /* O documento do banco não carrega o id do grupo: ele é atribuído
+     aqui, pela chave de onde veio. Atribuir pela chave e não pelo
+     conteúdo impede que um documento gravado numa chave seja
+     projetado nas linhas de outro grupo. */
+  function marcarGrupo(doc, grupoId) {
+    if (!doc || typeof doc !== "object") return doc;
+    if (doc.grupo && doc.grupo !== grupoId) {
+      aviso("O documento lido declara grupo \"" + doc.grupo + "\" e veio da chave de \""
+        + grupoId + "\". Mantido o grupo da chave, e a divergência está registrada.");
+    }
+    doc.grupo = grupoId;
+    return doc;
+  }
+
+  function garantirCarga(reler) {
+    if (E.carregando && !reler) return E.carregando;
+    if (E.carregado && !reler) return Promise.resolve(E);
+    var p = P();
+    if (!p) return Promise.resolve({ erro: "Camada de persistência indisponível." });
+
+    E.avisos = []; E.erro = null;
+
+    E.carregando = p.sondar().then(function (c) {
+      E.sondado = true;
+      if (!c.implantado) aviso(c.motivo);
+
+      /* Fotografia dos totais ANTES de qualquer escrita, para a
+         comparação do fim ser contra um estado real e não estimado. */
+      if (raiz.MEDICAO_V16) E.totaisAntes = raiz.MEDICAO_V16.fotografarTotais();
+
+      return p.lerMatriz();
+    }).then(function (r) {
+      E.matriz = r;
+      if (!r || !r.ok) { aviso("Matriz: " + ((r && r.detalhe) || (r && r.motivo) || "leitura indisponível.")); return null; }
+      if (r.aviso) aviso(r.aviso);
+      if (!r.existe) {
+        aviso(r.detalhe || "Nenhuma matriz de Despesas Fixas gravada no banco. "
+          + "As séries históricas e de 2026 permanecem em N/D no painel, e a previsão "
+          + "2026 não pode ser calculada.");
+        return null;
+      }
+      var doc = r.doc;
+      if (doc) { doc.chave = r.chave; doc.versao = r.versao; }
+      E.hidratacaoMatriz = M().hidratarDaMatriz(doc, "banco_relido");
+      (E.hidratacaoMatriz.avisos || []).forEach(aviso);
+      if (E.hidratacaoMatriz.ausentes && E.hidratacaoMatriz.ausentes.length) {
+        aviso("Contas da matriz sem correspondência no documento: "
+          + E.hidratacaoMatriz.ausentes.join(", ") + ".");
+      }
+      return doc;
+    }).then(function () {
+      return p.ler();
+    }).then(function (r) {
+      E.contabil = r;
+      if (!r || !r.ok) { aviso("Contábil: " + ((r && r.detalhe) || (r && r.motivo) || "leitura indisponível.")); return null; }
+      if (r.aviso) aviso(r.aviso);
+      if (!r.existe) {
+        aviso(r.detalhe || "Nenhum documento contábil confirmado para Despesas Fixas. "
+          + "Set e out/2026 não entram na matriz nem na DRE.");
+        return null;
+      }
+      var doc = marcarGrupo(r.doc, GRUPO);
+      if (doc) { doc.chave = r.chave; doc.versao = r.versao; }
+      E.hidratacaoContabil = M().hidratarRealizadoContabil(doc, "banco_relido");
+      (E.hidratacaoContabil.avisos || []).forEach(aviso);
+      return doc;
+    }).then(function (doc) {
+      E.resumo = M().recalcularResumo();
+      return p.lerDRE().then(function (d) {
+        E.dre = d && d.ok ? d : null;
+        if (d && d.ok) {
+          (d.avisos || []).forEach(aviso);
+          if (d.ausentes && d.ausentes.length) {
+            aviso("Registros ausentes em " + p.TABELA_DRE + ": " + d.ausentes.join(", ")
+              + ". Linha ausente não é zero: ela permanece pela referência da Base.");
+          }
+        }
+        return doc;
+      });
+    }).then(function (doc) {
+      if (doc) {
+        E.projecao = PT().aplicar(doc, "banco_relido");
+        (E.projecao.avisos || []).forEach(aviso);
+        if (E.projecao.recusada) aviso("Projeção recusada: " + E.projecao.motivo);
+      }
+      E.cobertura = PT().cobertura(GRUPO);
+      return null;
+    }).then(function () {
+      /* Marketing tem chave e grupo próprios: a linha 65 é de outra
+         gerência e a sua ausência não pode bloquear Despesas Fixas. */
+      return p.lerMarketing().then(function (r) {
+        E.marketing = r;
+        if (!r || !r.ok || !r.existe) {
+          aviso("Marketing: " + ((r && (r.detalhe || r.motivo)) ||
+            "nenhum documento gravado. A linha 65 permanece como estava."));
+          return null;
+        }
+        var doc = marcarGrupo(r.doc, GRUPO_MKT);
+        if (doc) { doc.chave = r.chave; doc.versao = r.versao; }
+        E.projecaoMkt = PT().aplicar(doc, "banco_relido");
+        (E.projecaoMkt.avisos || []).forEach(aviso);
+        return doc;
+      })["catch"](function () { return null; });
+    }).then(function () {
+      E.adaptadores = raiz.ADAPTADORES_V16 ? raiz.ADAPTADORES_V16.registrar() : null;
+      if (raiz.ADAPTADORES_V16) raiz.ADAPTADORES_V16.semear();
+
+      E.medicao = raiz.MEDICAO_V16 ? raiz.MEDICAO_V16.tudo() : null;
+      E.totaisDepois = raiz.MEDICAO_V16 ? raiz.MEDICAO_V16.compararTotais() : null;
+      if (E.totaisDepois && E.totaisDepois.ok && E.totaisDepois.mudou.length) {
+        aviso("Totais que se moveram com esta carga: " + E.totaisDepois.mudou.join(", ")
+          + ". Os deltas estão em diagnostico().totais.");
+      }
+      E.carregado = true;
+      E.carregando = null;
+      repintarSePreciso();
+      return E;
+    })["catch"](function (e) {
+      E.erro = String(e && e.message || e).slice(0, 220);
+      E.carregando = null;
+      return E;
+    });
+    return E.carregando;
+  }
+
+  /* Repinta só se esta carga realmente escreveu algo, e só a tela que
+     está aberta. Hidratação que não mudou número nenhum não precisa
+     redesenhar nada. */
+  function repintarSePreciso() {
+    var escreveu =
+      (E.hidratacaoMatriz && E.hidratacaoMatriz.celulas > 0) ||
+      (E.hidratacaoContabil && E.hidratacaoContabil.escritas > 0) ||
+      (E.projecao && (E.projecao.escritas > 0 ||
+        (E.projecao.totalizadora && E.projecao.totalizadora.meses > 0))) ||
+      (E.projecaoMkt && E.projecaoMkt.escritas > 0);
+    if (!escreveu) return;
+    var A = raiz.APP;
+    if (!A || typeof A.render !== "function" || !A.state) return;
+    var m = A.state.modulo;
+    if (m !== "dfo" && m !== "visaogeral") return;
+    try { A.render(); } catch (e) { /* render é da tela, não desta camada */ }
+  }
+
+  /* ═══ IMPORTAÇÃO A PARTIR DE ARQUIVOS ═══
+     Lê, resolve pelo registro, confronta e devolve para conferência.
+     NÃO grava e NÃO projeta na DRE: a DRE só recebe documento relido
+     do banco. Reusa a camada de importação da V15 inteira — ela já é
+     genérica sobre o grupo. */
+  function preparar(arquivos, grupoId, escolha) {
+    var I = raiz.IMPORTACAO_V15;
+    grupoId = grupoId || GRUPO;
+    if (!I || typeof I.lerArquivo !== "function") {
+      return Promise.resolve({ ok: false,
+        motivo: "Camada de importação indisponível nesta sessão." });
+    }
+    var lista = Array.prototype.slice.call(arquivos || []);
+    if (!lista.length) return Promise.resolve({ ok: false, motivo: "Nenhum arquivo selecionado." });
+
+    return lista.reduce(function (cadeia, f) {
+      return cadeia.then(function (acc) {
+        return new Promise(function (res) {
+          var fr = new FileReader();
+          fr.onload = function () { res(fr.result); };
+          fr.onerror = function () { res(null); };
+          fr.readAsArrayBuffer(f);
+        }).then(function (buf) {
+          if (!buf) { acc.push({ ok: false, arquivo: f.name, motivo: "Arquivo ilegível." }); return acc; }
+          return I.lerArquivo(buf, f.name, grupoId).then(function (r) {
+            acc.push(r);
+            return relatarForaDoGrupo(buf, grupoId).then(function (fora) {
+              r.foraDoGrupo = fora;
+              return acc;
+            })["catch"](function () { return acc; });
+          });
+        });
+      });
+    }, Promise.resolve([])).then(function (leituras) {
+      return { ok: leituras.some(function (r) { return r && r.ok; }),
+        leituras: leituras,
+        confronto: I.confrontar(leituras),
+        documento: I.montarDocumento(leituras, escolha, grupoId) };
+    });
+  }
+
+  /* ═══ CONTAS DO MESMO RAMO QUE O RESOLVEDOR RECUSOU ═══
+
+     A camada de importação da V15 só relata conta não reconhecida
+     quando o código começa em "4.1.01." — era o ramo de pessoal, e
+     fora dele a conta é legitimamente de outro grupo. Para Despesas
+     Fixas o ramo é outro, e uma conta do ramo 4.1.02.07 sem destino
+     declarado precisa ser NOMEADA, não ignorada: foi assim que o
+     combustível do gerador apareceu.
+
+     Isto não altera a camada da V15 — lê a mesma aba por fora e
+     relata. É a diferença entre "fora do escopo" e "dentro do ramo e
+     sem destino". */
+  function relatarForaDoGrupo(arrayBuffer, grupoId) {
+    var reg = R(), g = reg ? reg.grupo(grupoId) : null;
+    var I = raiz.IMPORTACAO_V15;
+    if (!g || !raiz.LEITOR_XLSX || !I) return Promise.resolve(null);
+    var ramos = {};
+    (g.familias || []).forEach(function (f) {
+      var p = String(f.prefixo || "");
+      /* ramo = família sem o último nível, quando ela é uma conta inteira */
+      var partes = p.split(".");
+      ramos[partes.length > 4 ? partes.slice(0, 4).join(".") : p] = true;
+    });
+    return raiz.LEITOR_XLSX.ler(arrayBuffer).then(function (p) {
+      var alvo = null, i;
+      for (i = 0; i < p.abas.length; i++) {
+        if (String(p.abas[i].nome).trim().toLowerCase() === String(g.aba).trim().toLowerCase()) {
+          alvo = p.abas[i]; break;
+        }
+      }
+      if (!alvo) return null;
+      var cab = I.cabecalho(alvo.linhas);
+      if (!cab.ok) return null;
+      var c = cab.col, out = { recusadas: [], ramos: Object.keys(ramos) };
+      var vistas = {};
+      for (i = cab.linhaCabecalho + 1; i < alvo.linhas.length; i++) {
+        var l = alvo.linhas[i] || [];
+        var plano = String(l[c.plano] === null || l[c.plano] === undefined ? "" : l[c.plano]).trim();
+        if (!plano) continue;
+        var noRamo = Object.keys(ramos).some(function (r) { return plano.indexOf(r) === 0; });
+        if (!noRamo) continue;
+        var v = reg.resolver(grupoId, plano, l[c.reduzido]);
+        if (v.ok) continue;
+        var chave = plano.split(" - ")[0];
+        if (vistas[chave]) continue;
+        vistas[chave] = 1;
+        out.recusadas.push({ plano: plano, reduzido: String(l[c.reduzido] || ""),
+          linha: i + 1, motivo: v.motivo });
+      }
+      return out;
+    })["catch"](function () { return null; });
+  }
+
+  function gravarDocumento(noDaCompetencia) {
+    var p = P();
+    if (!p) return Promise.resolve({ ok: false, motivo: "Persistência indisponível." });
+    return p.AUTORIZACAO.consultar().then(function (a) {
+      if (!a.autorizado) return { ok: false, motivo: a.motivo };
+      return p.gravar(noDaCompetencia, E.contabil ? E.contabil.versao : null);
+    });
+  }
+
+  function diagnostico() {
+    var reg = R(), g = reg ? reg.grupo(GRUPO) : null;
+    return {
+      versao: "V16",
+      grupo: g ? { id: g.id, ativo: g.ativo, totalizadora: g.linhaTotalizadora,
+        linhas: g.linhas, familias: (g.familias || []).length,
+        contas: (g.contas || []).length, nota: g.nota } : null,
+      registro: raiz.REGISTRO_V16 ? raiz.REGISTRO_V16.ESTADO : null,
+      exclusividade: raiz.REGISTRO_V16 ? raiz.REGISTRO_V16.conferirExclusividade() : null,
+      contrato: P() ? P().CONTRATO : null,
+      autorizacao: P() ? { consultada: P().AUTORIZACAO.consultada,
+        autorizado: P().AUTORIZACAO.autorizado, motivo: P().AUTORIZACAO.motivo } : null,
+      leituras: { matriz: E.matriz, contabil: E.contabil, marketing: E.marketing, dre: E.dre },
+      hidratacao: { matriz: E.hidratacaoMatriz, contabil: E.hidratacaoContabil,
+        resumo: E.resumo, cobertura: M() ? M().cobertura() : null,
+        impactoPrevisao: M() ? M().impactoPrevisao() : null },
+      projecao: E.projecao, projecaoMarketing: E.projecaoMkt,
+      coberturaDRE: E.cobertura,
+      adaptadores: E.adaptadores,
+      medicao: raiz.MEDICAO_V16 ? raiz.MEDICAO_V16.tudo() : null,
+      totais: E.totaisDepois,
+      avisos: E.avisos.slice(), erro: E.erro, carregado: E.carregado
+    };
+  }
+
+  /* ═══ REVERSÃO ═══
+     Devolve matriz e DRE ao estado anterior à primeira projeção desta
+     sessão. Existe para que um teste possa medir antes e depois sem
+     recarregar a página, e para que uma carga indevida seja desfeita
+     sem recorrer ao banco. */
+  function reverter() {
+    var out = { matriz: M() ? M().reverter() : null,
+      dre: PT() ? PT().reverter(GRUPO) : null,
+      marketing: PT() ? PT().reverter(GRUPO_MKT) : null };
+    E.carregado = false;
+    return out;
+  }
+
+  /* ═══ PARTIDA ═══
+     Espera o cliente do Supabase aparecer e carrega uma vez. Sem
+     cliente, nada acontece e nada quebra: as linhas ficam pela
+     referência da Base, que é o estado correto. */
+  (function carregarQuandoPossivel(tentativas) {
+    if (raiz.SB || raiz.supabase) { garantirCarga(); return; }
+    if (tentativas <= 0) return;
+    setTimeout(function () { carregarQuandoPossivel(tentativas - 1); }, 250);
+  })(120);
+
+  raiz.NUCLEO_V16 = {
+    GRUPO: GRUPO, GRUPO_MKT: GRUPO_MKT,
+    estado: function () { return E; },
+    garantirCarga: garantirCarga, preparar: preparar,
+    relatarForaDoGrupo: relatarForaDoGrupo,
+    gravarDocumento: gravarDocumento, diagnostico: diagnostico, reverter: reverter
+  };
+})(window);
+
+/* ===== v161_hierarquia.js ===== */
+/* ═══════════════════════════════════════════════════════════════
+   V16.1 · HIERARQUIA DA DRE — AS LINHAS DE NÍVEL 3 VOLTAM A APARECER
+
+   ─── O SINTOMA ───
+
+   Ao expandir DESPESAS DE FUNCIONAMENTO aparecem DESPESAS VARIÁVEIS DE
+   OPERAÇÃO (50) e DESPESAS FIXAS DE OPERAÇÕES (58). As duas mostram um
+   "+", e o "+" não abre as contas filhas.
+
+   ─── A CAUSA, E ELA NÃO É O "+" ───
+
+   O "+" daquelas duas linhas nunca foi um expansor. O renderizador
+   decide assim:
+
+     var filhas = D.filhasDe(id);
+     var temFilhas = filhas.length > 0;
+     … (temFilhas ? '<span class="dre-seta">›</span>'
+                  : '<span class="dre-seta det">+</span>')
+
+   Seta "›" para linha com filhas; "+" para linha-folha, que abre a
+   gaveta de detalhe. E o mesmo critério governa o clique:
+
+     var temF = window.DRE_CONSOLIDADA.filhasDe(+lid).length > 0;
+     if (!temF) { … abre o detalhe … }
+
+   Ou seja: as linhas 50 e 58 estavam sendo tratadas como FOLHAS. O "+"
+   funcionava — abria a gaveta de detalhe —, só não fazia o que se
+   esperava dele, porque o painel não as considerava mães.
+
+   ─── POR QUE ELE AS CONSIDERAVA FOLHAS ───
+
+   A árvore guarda os três níveis numa LISTA ÚNICA, plana, sob a
+   linha-mãe de nível 1:
+
+     TREE[49] = [[50,2]].concat(seq(51,57,3), [[58,2]], seq(59,64,3), [[65,2]])
+
+   As contas 51 a 57 e 59 a 64 estão ali, com nível 3, e NÃO existe
+   `TREE[50]` nem `TREE[58]`. E `filhasDe()` devolve só o nível 2:
+
+     function filhasDe(id) { return (A.TREE[id] || []).filter(f => f[1] === 2 && …); }
+
+   Então `filhasDe(50)` e `filhasDe(58)` respondem VAZIO — corretamente,
+   para o que essa função serve. As catorze contas existem em `APP.L`,
+   com nome e valor, e simplesmente nunca eram alcançadas pela tabela.
+
+   DUAS EVIDÊNCIAS DE QUE ISSO É DEFEITO, E NÃO DECISÃO:
+
+     1. o CSS já traz `.dre-l.n3`, com recuo, corpo e cor próprios — o
+        layout foi desenhado para três níveis e o terceiro nunca
+        aparecia;
+     2. a exportação da DRE já colhe o nível 3 à parte:
+        `filhasDe(id).concat((A.TREE[id] || []).filter(f => f[1] > 2))`.
+        Quem exporta vê as catorze contas; quem olha a tela, não via.
+
+   A linha 49 é a ÚNICA da árvore com nível 3 — conferido grupo por
+   grupo. Os demais usam `seq(a, b, 2)`, nível 2 puro, e por isso sempre
+   funcionaram.
+
+   ─── A CORREÇÃO, E O QUE ELA DELIBERADAMENTE NÃO TOCA ───
+
+   `filhasDe` tem DOIS consumidores com propósitos diferentes:
+
+     · o MOTOR DE VALOR — `valorLinha`, `referencia2026`, `curvaLinha` —
+       que chama a função LOCAL do módulo. A prioridade 2 da V10 é
+       "soma das filhas", então mexer no que `filhasDe` devolve
+       MUDARIA NÚMERO: a linha 50 passaria a somar 51 a 57 em vez de
+       responder pela sua própria referência da Base;
+     · a TELA e o CLIQUE, que chamam `window.DRE_CONSOLIDADA.filhasDe`,
+       a propriedade exportada.
+
+   É exatamente essa costura que esta correção usa: substitui a
+   PROPRIEDADE EXPORTADA, que só a tela e o clique consultam, e deixa a
+   função local — e portanto todo valor da DRE — intacta.
+
+   Também NÃO se cria `TREE[50]` nem `TREE[58]`. Criar faria a função
+   local devolver as filhas e mudaria os números. A árvore fica como
+   está.
+
+   ─── COMO A FILHA DE NÍVEL 3 É ENCONTRADA ───
+
+   Pela própria lista plana: acha-se o id na lista da mãe e colhe-se o
+   bloco que o segue enquanto o nível for maior que o dele. O irmão de
+   mesmo nível encerra o bloco — é assim que 51 a 57 pertencem à 50 e
+   param na 58.
+
+   O par devolvido é `[id, 2]`, e isso tem motivo: o renderizador
+   recursivo calcula o nível da filha como `f[1] + nivel - 1`. Com 2,
+   uma filha de linha em nível 2 é pintada em nível 3 — classe `n3`, a
+   que o CSS já estiliza. Devolver o nível absoluto 3 pintaria `n4`,
+   que não existe no CSS, e o recuo sairia errado.
+
+   ─── O QUE CONTINUA COMO ESTAVA ───
+
+   Nenhum valor, nenhuma fórmula, nenhuma cor, nenhum texto, nenhuma
+   ordem de linha. A gaveta de detalhe das folhas continua abrindo no
+   "+". O botão "abrir peça" continua onde estava. O estado de abertura
+   continua sendo `S.dreAberta`, um por linha, de modo que recolher uma
+   mãe recolhe o ramo e reabri-la devolve o ramo como estava.
+   ═══════════════════════════════════════════════════════════════ */
+(function (raiz) {
+  "use strict";
+
+  var ESTADO = { aplicado: false, motivo: null, original: null };
+
+  function APP() { return raiz.APP; }
+
+  /* Filhas diretas de nível 3 em diante, lidas da lista plana da mãe. */
+  function filhasProfundas(id) {
+    var A = APP();
+    var T = A && A.TREE;
+    if (!T) return [];
+    var out = [], chaves = Object.keys(T), c, lista, k, idx, nivel, e;
+    for (c = 0; c < chaves.length; c++) {
+      lista = T[chaves[c]];
+      if (!Array.isArray(lista) || !lista.length) continue;
+      idx = -1; nivel = null;
+      for (k = 0; k < lista.length; k++) {
+        if (lista[k] && Number(lista[k][0]) === Number(id)) {
+          idx = k; nivel = Number(lista[k][1]); break;
+        }
+      }
+      if (idx < 0) continue;
+      for (k = idx + 1; k < lista.length; k++) {
+        e = lista[k];
+        if (!e) break;
+        if (Number(e[1]) <= nivel) break;            /* irmão: fim do bloco */
+        if (Number(e[1]) === nivel + 1) out.push([Number(e[0]), 2]);
+      }
+      if (out.length) return out;
+    }
+    return out;
+  }
+
+  /* A versão que a tela e o clique passam a consultar. */
+  function filhasParaExibicao(id) {
+    var orig = ESTADO.original;
+    var nivel2 = [];
+    try { nivel2 = orig ? (orig.call(raiz.DRE_CONSOLIDADA, id) || []) : []; }
+    catch (e) { nivel2 = []; }
+    if (nivel2.length) return nivel2;
+    return filhasProfundas(id);
+  }
+
+  function aplicar() {
+    var D = raiz.DRE_CONSOLIDADA;
+    if (!D || typeof D.filhasDe !== "function") {
+      ESTADO.motivo = "DRE_CONSOLIDADA.filhasDe indisponível. Nada foi alterado.";
+      return ESTADO;
+    }
+    if (ESTADO.aplicado) {
+      ESTADO.motivo = "Já aplicado. Reexecutar não empilha substituições.";
+      return ESTADO;
+    }
+    if (D.filhasDe.v161) {
+      ESTADO.aplicado = true;
+      ESTADO.motivo = "Substituição já presente.";
+      return ESTADO;
+    }
+    ESTADO.original = D.filhasDe;
+    filhasParaExibicao.v161 = true;
+    /* Preserva o acesso à original, para quem precisa da semântica do
+       MOTOR — somatório — em vez da semântica da TELA. */
+    D.filhasDeEstrutural = ESTADO.original;
+    D.filhasDe = filhasParaExibicao;
+    D.filhasParaExibicao = filhasParaExibicao;
+    ESTADO.aplicado = true;
+    ESTADO.motivo = "A tela e o clique passam a ver as filhas de nível 3. "
+      + "A função do motor de valor segue intacta em filhasDeEstrutural.";
+    return ESTADO;
+  }
+
+  function reverter() {
+    var D = raiz.DRE_CONSOLIDADA;
+    if (!ESTADO.aplicado || !ESTADO.original || !D) {
+      return { ok: false, motivo: "Nada a reverter." };
+    }
+    D.filhasDe = ESTADO.original;
+    ESTADO.aplicado = false;
+    return { ok: true };
+  }
+
+  /* ═══ DIAGNÓSTICO ═══
+     Percorre a árvore inteira e diz, grupo por grupo, o que a tela
+     passa a ver e o que o motor continua somando. Serve para provar que
+     os demais grupos não mudaram. */
+  function diagnostico() {
+    var D = raiz.DRE_CONSOLIDADA, A = APP();
+    var out = { aplicado: ESTADO.aplicado, grupos: [], mudaram: [], iguais: 0 };
+    if (!D || !A || !A.TREE) return out;
+    Object.keys(A.TREE).map(Number).sort(function (a, b) { return a - b; })
+      .forEach(function (p) {
+        var lista = A.TREE[p] || [];
+        var ids = [p].concat(lista.map(function (f) { return Number(f[0]); }));
+        ids.forEach(function (id) {
+          var estrut = [], tela = [];
+          try { estrut = (ESTADO.original ? ESTADO.original.call(D, id) : D.filhasDe(id)) || []; } catch (e) { }
+          try { tela = D.filhasDe(id) || []; } catch (e) { }
+          var a = estrut.map(function (f) { return f[0]; }).join(",");
+          var b = tela.map(function (f) { return f[0]; }).join(",");
+          if (a === b) { out.iguais++; return; }
+          out.mudaram.push({ linha: id, motor: a || "(nenhuma)", tela: b });
+        });
+      });
+    return out;
+  }
+
+  aplicar();
+
+  raiz.HIERARQUIA_V161 = {
+    ESTADO: ESTADO, aplicar: aplicar, reverter: reverter,
+    filhasProfundas: filhasProfundas, filhasParaExibicao: filhasParaExibicao,
+    diagnostico: diagnostico
   };
 })(window);
 </script>
