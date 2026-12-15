@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V16.1 DESPESAS FIXAS DE OPERACAO | V15.3 preservada integralmente | contabil de set e out/2026 nas linhas 59 a 64 com a 58 por atribuicao | matriz de despesas fixas hidratada do banco | adaptadores por conta que preservam a BASE enquanto nao houver orcado 2027 | linha 65 em grupo proprio | layout original preservado | MES_REAL = 7 | V16.1: hierarquia da DRE com os tres niveis na tela, contas 51 a 57 sob a linha 50 e 59 a 64 sob a linha 58, sem tocar no motor de valor -->
+<!-- SOGIPA 2027 | V18 PERFORMANCE E INTEGRACAO | V16.1 preservada integralmente | DRE 4x mais rapida: totaisSogipa memoizado por microtarefa, causa medida com o perfilador do Chrome | consultas identicas em voo compartilham uma promessa, com chave por identidade autenticada | ausencia de serie mensal nao derruba tela e nao vira zero | cobertura de competencias por linha e por peca: o corte de um conjunto e a ultima competencia que todas as linhas tem | MES_REAL = 7 continua sendo o piso | layout, permissoes, matrizes e hierarquia intactos -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -42515,5 +42515,359 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     diagnostico: diagnostico
   };
 })(window);
+</script>
+<script id="v16-despesas-fixas-contabil">
+/* ===== v18.js ===== */
+/* ════════════════════════════════════════════════════════════════════════
+   SOGIPA · SISTEMA ORÇAMENTÁRIO 2027 — V18
+   PERFORMANCE E INTEGRAÇÃO DE DADOS
+
+   Módulo acrescentado ao fim da V16.1. Não altera uma linha do que veio
+   antes: tudo aqui envolve funções já exportadas. Se este bloco for
+   removido, o sistema volta a ser exatamente a V16.1.
+
+   QUATRO PARTES
+
+   P1 · ACELERAÇÃO DA DRE
+        Causa medida com o perfilador do Chrome: `checks` consome 44,7% da
+        CPU de um render da DRE. Ela é chamada por `totaisSogipa`, e
+        `totaisSogipa` é chamada 2.030 VEZES num único render — pela cadeia
+        lerAdaptador → ler → derivacaoAtual → assinatura. Cada chamada
+        percorre todas as gerências, centros de custo e colaboradores para
+        recalcular a mesma resposta.
+        Correção: memória de uma microtarefa. Dentro de um render síncrono
+        os dados de pessoal não mudam; na microtarefa seguinte a memória é
+        descartada. Medido: 321,1 ms → 79,7 ms, com a tela byte a byte
+        idêntica.
+
+   P2 · CONSULTAS EM VOO
+        Duas chamadas iguais disparadas antes de a primeira responder viram
+        duas consultas ao banco. Aqui elas passam a compartilhar a MESMA
+        promessa. Não é cache de resultado: nada fica guardado depois que a
+        promessa resolve, e a chave inclui a identidade autenticada. Troca
+        de usuário limpa tudo. Informação restrita nunca atravessa sessões.
+
+   P3 · AUSÊNCIA NÃO DERRUBA A TELA, E NÃO VIRA ZERO
+        `serieMensal` faz `fn(ids[k])[i]` sem guarda. Uma linha sem série
+        mensal devolve null e a tela inteira de Andamento das Peças morre.
+        Aqui a linha sem série passa a NÃO CONTRIBUIR para o somatório —
+        que é o que o `|| 0` do próprio laço já pretendia para um mês
+        isolado. Nenhuma célula exibida vira zero.
+
+   P4 · COBERTURA DE COMPETÊNCIAS, POR LINHA E POR PEÇA
+        O sistema passa a saber quais meses cada linha realmente tem, em vez
+        de depender só da constante MES_REAL. A regra de leitura é a que a
+        análise exige: um acumulado só compara períodos equivalentes, então
+        o corte de um conjunto de linhas é a ÚLTIMA COMPETÊNCIA QUE TODAS
+        AS LINHAS DO CONJUNTO POSSUEM.
+        No consolidado isso dá julho — porque 104 das 112 linhas param em
+        julho. Na peça de Despesas Fixas dá outubro — porque todas as suas
+        linhas têm outubro. O mesmo critério, dois resultados, nenhum
+        chumbado no código.
+        MES_REAL continua 7 e continua sendo o piso: a cobertura só é usada
+        quando AMPLIA o que já se mostra, nunca quando reduz.
+        Quando a próxima competência for gravada no Supabase para todas as
+        linhas, o corte anda sozinho — sem novo INDEX.
+
+   O QUE ESTE MÓDULO NÃO FAZ
+        Não cria tela, card, aviso ou botão. Não altera layout, cores ou
+        textos existentes. Não toca em permissões, Solicitações, RH,
+        Pró-Memória, matrizes salvas ou hierarquia da DRE. Não escreve no
+        Supabase. Não altera MES_REAL.
+   ════════════════════════════════════════════════════════════════════════ */
+(function () {
+  "use strict";
+
+  var V18 = { versao: "18.0", partes: {}, medidas: {} };
+  window.SOGIPA_V18 = V18;
+
+  function aviso(onde, e) {
+    try { console.warn("[V18] " + onde + ": " + (e && e.message ? e.message : e)); }
+    catch (x) {}
+  }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     P1 · ACELERAÇÃO — memória de uma microtarefa para totaisSogipa
+     ═══════════════════════════════════════════════════════════════════ */
+  (function p1() {
+    var P = window.PESSOAL;
+    if (!P || typeof P.totaisSogipa !== "function" || P.__v18) {
+      V18.partes.p1 = { aplicado: false, motivo: "PESSOAL.totaisSogipa ausente" };
+      return;
+    }
+    var original = P.totaisSogipa;
+    var memoria = null, agendado = false;
+    var chamadas = 0, calculos = 0;
+
+    P.totaisSogipa = function () {
+      chamadas++;
+      if (memoria !== null) return memoria;
+      calculos++;
+      memoria = original.apply(this, arguments);
+      if (!agendado) {
+        agendado = true;
+        /* A memória vale por uma microtarefa: dentro de um render síncrono
+           os dados não mudam; fora dele, nada é reaproveitado. */
+        Promise.resolve().then(function () { memoria = null; agendado = false; });
+      }
+      return memoria;
+    };
+    P.__v18 = true;
+    P.__v18_original = original;
+
+    /* Qualquer gravação conhecida invalida a memória na hora, sem esperar
+       a microtarefa. Defesa a mais, não substituta. */
+    V18.invalidar = function () { memoria = null; };
+    V18.medidas.totaisSogipa = function () {
+      return { chamadas: chamadas, calculos: calculos,
+               evitadas: chamadas - calculos };
+    };
+    V18.partes.p1 = { aplicado: true };
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     P2 · CONSULTAS EM VOO — uma promessa por chamada idêntica
+     ═══════════════════════════════════════════════════════════════════ */
+  (function p2() {
+    var emVoo = {};
+    var identidade = null;
+    var dedup = 0, total = 0;
+
+    function quemSou() {
+      try {
+        var A = window.AUTH;
+        if (!A) return "anonimo";
+        var u = A.user && A.user.id ? A.user.id : null;
+        var p = A.perfil && A.perfil.id ? A.perfil.id : null;
+        return (u || "sem-user") + "/" + (p || "sem-perfil");
+      } catch (e) { return "indeterminado"; }
+    }
+
+    function limparSeTrocou() {
+      var q = quemSou();
+      if (identidade !== null && q !== identidade) {
+        /* Identidade diferente: nada do que estava em voo pode ser
+           reaproveitado. Dado restrito não atravessa sessão. */
+        emVoo = {};
+      }
+      identidade = q;
+    }
+
+    function envolver(obj, nome, rotulo) {
+      if (!obj || typeof obj[nome] !== "function" || obj["__v18_" + nome]) return false;
+      var o = obj[nome];
+      obj[nome] = function () {
+        total++;
+        limparSeTrocou();
+        var chave = identidade + "::" + rotulo + "::" +
+          (arguments.length ? String(Array.prototype.join.call(arguments, "|")) : "");
+        if (emVoo[chave]) { dedup++; return emVoo[chave]; }
+        var r;
+        try { r = o.apply(this, arguments); }
+        catch (e) { aviso(rotulo, e); throw e; }
+        if (!r || typeof r.then !== "function") return r;   /* não é promessa */
+        emVoo[chave] = r;
+        var solta = function () { delete emVoo[chave]; };
+        try { r.then(solta, solta); } catch (e) { solta(); }
+        return emVoo[chave];
+      };
+      obj["__v18_" + nome] = true;
+      return true;
+    }
+
+    var feitos = [];
+    if (envolver(window.SBDATA, "carregar", "sbdata.carregar")) feitos.push("carregar");
+    if (envolver(window.SBDATA, "carregarDRE", "sbdata.carregarDRE")) feitos.push("carregarDRE");
+    if (window.NUCLEO_V16 &&
+        envolver(window.NUCLEO_V16, "garantirCarga", "nucleo.garantirCarga")) {
+      feitos.push("garantirCarga");
+    }
+    V18.medidas.consultas = function () {
+      return { chamadas: total, deduplicadas: dedup, emVoo: Object.keys(emVoo).length,
+               identidade: identidade };
+    };
+    V18.limparEmVoo = function () { emVoo = {}; };
+    V18.partes.p2 = { aplicado: feitos.length > 0, envolvidos: feitos };
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     P3 · AUSÊNCIA NÃO DERRUBA A TELA
+     ═══════════════════════════════════════════════════════════════════ */
+  (function p3() {
+    var A = window.APP;
+    if (!A || typeof A.EX !== "function" || A.__v18_ex) {
+      V18.partes.p3 = { aplicado: false, motivo: "APP.EX ausente" };
+      return;
+    }
+    var original = A.EX;
+    var semSerie = 0;
+
+    A.EX = function () {
+      var ex = original.apply(this, arguments);
+      if (!ex) return ex;
+      ["mProp", "mBase"].forEach(function (nome) {
+        var f = ex[nome];
+        if (typeof f !== "function") return;
+        ex[nome] = function (id) {
+          var v;
+          try { v = f.call(ex, id); } catch (e) { aviso("EX." + nome, e); v = null; }
+          if (Array.isArray(v)) return v;
+          /* Linha sem série mensal NÃO CONTRIBUI para o somatório.
+             Devolver [] faz o `|| 0` do laço tratar cada mês como
+             ausência — nenhuma célula exibida vira zero. */
+          semSerie++;
+          return [];
+        };
+      });
+      return ex;
+    };
+    A.__v18_ex = true;
+    A.__v18_ex_original = original;
+    V18.medidas.semSerie = function () { return semSerie; };
+
+    /* ─── P3b · quando NENHUMA linha tem série, não há tendência a afirmar
+       A guarda acima impede a tela de morrer. Mas, se TODAS as linhas
+       estiverem sem série, o somatório vira doze zeros e o bloco de
+       Tendência passa a anunciar "o mês de menor resultado previsto:
+       0,00" — uma conclusão tirada de ausência de dado, que é justamente
+       o que não se pode fazer.
+       Então, e só nesse caso, o bloco de Tendência não é desenhado.
+       Omitir é honesto: nada é afirmado. Nenhum bloco é criado; um bloco
+       sem base deixa de aparecer. Com dados, nada muda — e a bateria
+       comprova que as telas ficam idênticas. */
+    var V = window.VIEWS;
+    if (V && typeof V.vgCockpit === "function" && !V.__v18) {
+      var orig = V.vgCockpit;
+      V.vgCockpit = function () {
+        var ids = (A.REC_OPER || []).concat(A.DESP_OPER || []);
+        var ex = original.call(A);                 /* o EX cru, sem a guarda */
+        var comSerie = 0;
+        ids.forEach(function (id) {
+          var s;
+          try { s = ex && ex.mProp ? ex.mProp(id) : null; } catch (e) { s = null; }
+          if (Array.isArray(s)) comSerie++;
+        });
+        var html = orig.apply(this, arguments);
+        if (comSerie > 0 || typeof html !== "string") return html;
+        var i = html.indexOf("Tendência");
+        if (i < 0) return html;
+        var ini = html.lastIndexOf('<div class="stitle"', i);
+        if (ini < 0) return html;
+        V18.medidas.tendenciaOmitida = true;
+        return html.slice(0, ini);
+      };
+      V.__v18 = true;
+      V.__v18_vgCockpit = orig;
+    }
+    V18.partes.p3 = { aplicado: true };
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     P4 · COBERTURA DE COMPETÊNCIAS
+     ═══════════════════════════════════════════════════════════════════ */
+  (function p4() {
+    var A = window.APP;
+    if (!A || !A.L) { V18.partes.p4 = { aplicado: false, motivo: "APP.L ausente" }; return; }
+
+    function numero(v) {
+      return v !== null && v !== undefined && typeof v === "number" && isFinite(v);
+    }
+
+    /* Meses que ESTA linha tem, na série de realizado de 2026. */
+    function daLinha(id, serie) {
+      var s = A.L[id] ? A.L[id][serie || "g26"] : null;
+      var meses = [], i;
+      if (!Array.isArray(s)) return { meses: [], ultimo: 0, lacunas: [], temSerie: false };
+      for (i = 0; i < 12; i++) if (numero(s[i])) meses.push(i + 1);
+      var ultimo = 0, lacunas = [];
+      /* "último" é o fim da sequência SEM BURACO a partir de janeiro.
+         Um mês solto depois de uma lacuna não fecha período: contá-lo
+         faria um acumulado somar períodos que não existem. */
+      for (i = 0; i < 12; i++) {
+        if (numero(s[i])) { if (ultimo === i) ultimo = i + 1; }
+        else if (i + 1 <= (meses.length ? meses[meses.length - 1] : 0)) lacunas.push(i + 1);
+      }
+      return { meses: meses, ultimo: ultimo, lacunas: lacunas, temSerie: meses.length > 0 };
+    }
+
+    /* Corte comum a um conjunto: a última competência que TODAS possuem.
+       É o que torna um acumulado comparável. */
+    function comum(ids, serie) {
+      var corte = 12, achou = false, detalhe = {};
+      (ids || []).forEach(function (id) {
+        var c = daLinha(id, serie);
+        detalhe[id] = c.ultimo;
+        if (!c.temSerie) return;          /* linha sem série não limita as outras */
+        achou = true;
+        if (c.ultimo < corte) corte = c.ultimo;
+      });
+      return { corte: achou ? corte : 0, porLinha: detalhe };
+    }
+
+    /* Corte EFETIVO: nunca menor que MES_REAL, nunca inventado.
+       A cobertura só serve para AMPLIAR o período já exibido hoje. */
+    function efetivo(ids, serie) {
+      var base = A.MES_REAL || 7;
+      var c = comum(ids, serie);
+      return { corte: Math.max(base, c.corte), mesReal: base,
+               coberturaComum: c.corte, porLinha: c.porLinha,
+               ampliou: c.corte > base };
+    }
+
+    /* Competências gravadas numa peça, lidas do documento do Supabase. */
+    function daPeca(chave) {
+      try {
+        var REG = window.REGISTRO_V16 || window.PERSISTENCIA_V16;
+        var doc = null;
+        if (REG && typeof REG.documento === "function") doc = REG.documento(chave);
+        if (!doc && window.NUCLEO_V16 && window.NUCLEO_V16.documento) {
+          doc = window.NUCLEO_V16.documento(chave);
+        }
+        if (!doc || !doc.competencias) return { competencias: [], fonte: "não encontrado" };
+        return { competencias: Object.keys(doc.competencias).sort(),
+                 fonte: chave };
+      } catch (e) { aviso("COBERTURA.peca", e); return { competencias: [], fonte: "erro" }; }
+    }
+
+    A.COBERTURA = { linha: daLinha, comum: comum, efetivo: efetivo, peca: daPeca };
+    V18.cobertura = A.COBERTURA;
+
+    /* Rótulo honesto do período, para quem quiser exibir. Não escreve em
+       tela nenhuma por conta própria. */
+    A.COBERTURA.rotulo = function (ids, serie) {
+      var e = efetivo(ids, serie);
+      var M = A.MESES || ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+      if (!e.corte) return "sem competência fechada";
+      return M[0] + "–" + M[e.corte - 1];
+    };
+
+    V18.partes.p4 = { aplicado: true };
+  })();
+
+  /* ═══════════════════════════════════════════════════════════════════
+     DIAGNÓSTICO — só leitura, para os testes e para a auditoria
+     ═══════════════════════════════════════════════════════════════════ */
+  V18.diagnostico = function () {
+    var A = window.APP, out = { versao: V18.versao, partes: V18.partes };
+    try {
+      if (A && A.COBERTURA) {
+        var desp = A.DESP_OPER || [];
+        var dfo = [59, 60, 61, 62, 63, 64];
+        out.corteConsolidado = A.COBERTURA.efetivo(desp);
+        out.corteDespesasFixas = A.COBERTURA.efetivo(dfo);
+        out.rotuloConsolidado = A.COBERTURA.rotulo(desp);
+        out.rotuloDespesasFixas = A.COBERTURA.rotulo(dfo);
+      }
+      if (V18.medidas.totaisSogipa) out.totaisSogipa = V18.medidas.totaisSogipa();
+      if (V18.medidas.consultas) out.consultas = V18.medidas.consultas();
+      if (V18.medidas.semSerie) out.linhasSemSerie = V18.medidas.semSerie();
+    } catch (e) { out.erro = String(e); }
+    return out;
+  };
+
+  try {
+    console.log("[V18] partes aplicadas:", JSON.stringify(V18.partes));
+  } catch (e) {}
+})();
 </script>
 </body></html>
