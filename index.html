@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V18.2 LEITORES DAS PECAS E CORTE HONESTO | V18 e V18.1 preservadas | grupos declarados da V15 ativados com as suas linhas | consolidado passa a olhar receita E despesa: sem receita de agosto ele fica em julho de proposito -->
+<!-- SOGIPA 2027 | V20 RECEITAS POR MODALIDADE E RESULTADO OPERACIONAL | V19.1 preservada | janela set-out, agosto sem receita fica N/D | mensalidades e COFINS fora | sem rateio -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -43159,6 +43159,1061 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     }
     setTimeout(tentar, 800);
   })();
+})();
+</script>
+
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   V19 · REALIZADO 2026 NAS TELAS DE ESPORTES
+
+   A V18.2 ligou os leitores e passou a hidratar as linhas da DRE a partir
+   de `esportes:realizado:2026`. Faltava a interface consumir isso: a tela
+   de rubrica seguia mostrando só a matriz de planejamento de 2027.
+
+   Aqui a tela de rubrica ganha, ABAIXO do que já existe, um bloco de
+   Realizado × Orçado de 2026 — com as mesmas classes visuais do sistema,
+   sem tela nova, sem card novo, sem aviso novo.
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+  var A = window.APP;
+  if (!A) return;
+
+  var MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+               "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+  function esc(x) {
+    return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;",
+               '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  /* R$ mil → reais, no padrão do sistema. Ausência é travessão, não zero. */
+  function fmt(v) {
+    if (v === null || v === undefined || !isFinite(Number(v))) return "—";
+    return (Number(v) * 1000).toLocaleString("pt-BR",
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function pct(v) {
+    if (v === null || v === undefined || !isFinite(Number(v))) return "N/D";
+    return (Number(v) >= 0 ? "+" : "") +
+      Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 1,
+                                          maximumFractionDigits: 1 }) + "%";
+  }
+  function serie(id, camada) {
+    var l = A.L && A.L[id];
+    return l && Array.isArray(l[camada]) ? l[camada] : null;
+  }
+  function tem(v) { return v !== null && v !== undefined; }
+
+  /* ── o registro da matriz, lido UMA vez e guardado ─────────────────── */
+  var REG = null, lendo = null;
+  function registroEsportes() {
+    if (REG) return Promise.resolve(REG);
+    if (lendo) return lendo;
+    var P = window.PERSISTENCIA_V16;
+    if (!P || !P.lerChave) return Promise.resolve(null);
+    lendo = Promise.resolve(P.lerChave("esportes:realizado:2026", "competencias"))
+      .then(function (rl) {
+        REG = (rl && rl.ok && rl.existe && rl.doc) ? rl.doc : null;
+        lendo = null;
+        return REG;
+      }, function () { lendo = null; return null; });
+    return lendo;
+  }
+
+  /* contas e centros de custo que responderam pela linha, por competência */
+  function detalheDaLinha(id) {
+    if (!REG || !REG.competencias) return null;
+    var contas = {}, centros = {}, comps = [];
+    Object.keys(REG.competencias).sort().forEach(function (ck) {
+      var c = REG.competencias[ck];
+      if (!c || !c.linhas || !tem(c.linhas[String(id)])) return;
+      comps.push(ck);
+      Object.keys(c.contas || {}).forEach(function (red) {
+        var ct = c.contas[red];
+        if (String(ct.linhaDRE) !== String(id)) return;
+        var k = ct.plano + "|" + ct.nome;
+        contas[k] = contas[k] || { plano: ct.plano, nome: ct.nome,
+                                   reduzido: ct.reduzido, valor: 0, lanc: 0 };
+        contas[k].valor += Number(ct.valor) || 0;
+        contas[k].lanc += Number(ct.lancamentos) || 0;
+      });
+      Object.keys(c.detalhe || {}).forEach(function (cc) {
+        Object.keys(c.detalhe[cc]).forEach(function (red) {
+          var ct = (c.contas || {})[red];
+          if (!ct || String(ct.linhaDRE) !== String(id)) return;
+          centros[cc] = (centros[cc] || 0) + (Number(c.detalhe[cc][red]) || 0);
+        });
+      });
+    });
+    return { contas: contas, centros: centros, comps: comps };
+  }
+
+  /* ── o bloco Realizado × Orçado de uma linha da DRE ────────────────── */
+  function blocoRealizado(id, rotulo) {
+    var g26 = serie(id, "g26"), o26 = serie(id, "o26");
+    var meses = [];
+    for (var k = 0; k < 12; k++) {
+      if (g26 && tem(g26[k])) meses.push(k);
+    }
+    var out = '<div class="gap"></div>';
+    out += '<div class="pl-ctx"><div><h2>Realizado × Orçado — 2026</h2>' +
+           "<span>" + esc(rotulo) + " · rubrica DRE " + id +
+           " · contabilidade de 2026</span></div></div>";
+
+    if (!meses.length) {
+      out += '<div class="pl-prem"><b>Sem realizado de 2026 nesta rubrica.</b>' +
+             "<span>Nenhuma competência com lançamento contábil. " +
+             "Ausência de informação não é valor zero.</span></div>";
+      return out;
+    }
+
+    out += '<div class="pl-prem"><b>Comparação do exercício de 2026</b>' +
+           "<span>Orçado de 2026 contra realizado de 2026. O orçamento de 2027 " +
+           "não entra nesta comparação. Onde não há orçado de 2026, " +
+           "o comparativo responde N/D. Desvio favorável é realizar abaixo do orçado." +
+           "</span></div>";
+
+    out += '<div class="tw"><table><thead><tr><th>Competência</th>' +
+           '<th class="num">Orçado 2026</th><th class="num">Realizado 2026</th>' +
+           '<th class="num">Desvio R$</th><th class="num">Desvio %</th>' +
+           "<th>Classificação</th></tr></thead><tbody>";
+
+    var accO = null, accR = 0, semOrc = 0;
+    meses.forEach(function (k) {
+      var o = (o26 && tem(o26[k])) ? Number(o26[k]) : null;
+      var r = Number(g26[k]);
+      accR += r;
+      if (o === null) { semOrc++; }
+      else { accO = (accO === null ? 0 : accO) + o; }
+      var d = (o === null) ? null : (r - o);
+      var p = (o === null || Math.abs(o) < 1e-9) ? null : (d / Math.abs(o)) * 100;
+      var cls = (d === null) ? "N/D" : (d <= 0 ? "favorável" : "desfavorável");
+      out += "<tr><td>" + MESES[k] + "/26</td>" +
+             '<td class="num">' + (o === null ? "N/D" : fmt(o)) + "</td>" +
+             '<td class="num">' + fmt(r) + "</td>" +
+             '<td class="num">' + (d === null ? "N/D" : fmt(d)) + "</td>" +
+             '<td class="num">' + pct(p) + "</td>" +
+             "<td>" + cls + "</td></tr>";
+    });
+
+    var dA = (accO === null) ? null : (accR - accO);
+    var pA = (accO === null || Math.abs(accO) < 1e-9) ? null : (dA / Math.abs(accO)) * 100;
+    out += '<tr class="grp"><td><b>Acumulado de ' + MESES[meses[0]] + " a " +
+           MESES[meses[meses.length - 1]] + "</b></td>" +
+           '<td class="num"><b>' + (accO === null ? "N/D" : fmt(accO)) + "</b></td>" +
+           '<td class="num"><b>' + fmt(accR) + "</b></td>" +
+           '<td class="num"><b>' + (dA === null ? "N/D" : fmt(dA)) + "</b></td>" +
+           '<td class="num"><b>' + pct(pA) + "</b></td>" +
+           "<td><b>" + (dA === null ? "N/D" : (dA <= 0 ? "favorável" : "desfavorável")) +
+           "</b></td></tr>";
+    out += "</tbody></table></div>";
+
+    if (semOrc) {
+      out += '<div class="pl-prem"><b>' + semOrc + " competência(s) sem orçado de 2026.</b>" +
+             "<span>O acumulado de orçado cobre apenas os meses que têm orçamento " +
+             "de 2026 gravado. Nenhum valor foi estimado.</span></div>";
+    }
+
+    /* contas e centros de custo responsáveis, do próprio registro */
+    var det = detalheDaLinha(id);
+    if (det && Object.keys(det.contas).length) {
+      var ks = Object.keys(det.contas).sort(function (a, b) {
+        return Math.abs(det.contas[b].valor) - Math.abs(det.contas[a].valor);
+      });
+      out += '<div class="gap"></div><div class="pl-prem">' +
+             "<b>Contas responsáveis pelo realizado</b><span>Do registro contábil " +
+             "gravado, competências " + esc(det.comps.join(", ")) + ".</span></div>";
+      out += '<div class="tw"><table><thead><tr><th>Plano de contas</th><th>Conta</th>' +
+             '<th class="num">Lançamentos</th><th class="num">Realizado R$</th>' +
+             "</tr></thead><tbody>";
+      ks.forEach(function (k) {
+        var c = det.contas[k];
+        out += "<tr><td>" + esc(c.plano) + "</td><td>" + esc(c.nome) + "</td>" +
+               '<td class="num">' + c.lanc + "</td>" +
+               '<td class="num">' +
+               Number(c.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2,
+                                                         maximumFractionDigits: 2 }) +
+               "</td></tr>";
+      });
+      out += "</tbody></table></div>";
+    }
+
+    if (det && Object.keys(det.centros).length) {
+      var cs = Object.keys(det.centros).sort(function (a, b) {
+        return Math.abs(det.centros[b]) - Math.abs(det.centros[a]);
+      });
+      out += '<div class="gap"></div><div class="pl-prem">' +
+             "<b>Centros de custo</b><span>O realizado fica onde a contabilidade o " +
+             "apropriou. Nenhum valor foi rateado entre modalidades.</span></div>";
+      out += '<div class="tw"><table><thead><tr><th>Centro de custo</th>' +
+             '<th class="num">Realizado R$</th></tr></thead><tbody>';
+      cs.forEach(function (cc) {
+        out += "<tr><td>" + esc(cc) + "</td>" + '<td class="num">' +
+               Number(det.centros[cc]).toLocaleString("pt-BR",
+                 { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+               "</td></tr>";
+      });
+      out += "</tbody></table></div>";
+    }
+    return out;
+  }
+
+  /* ── Parte 1 · embrulha a tela de rubrica de Esportes ──────────────── */
+  var ESP = window.SOGIPA_ESP_DESPESAS;
+  var rotuloAtual = null;
+  if (ESP && typeof ESP.render === "function") {
+    var original = ESP.render;
+    ESP.render = function (id) {
+      var html = original.apply(this, arguments);
+      if (html == null) return html;
+      /* o rótulo da rubrica, para o cabeçalho e para o bloco */
+      var m = String(html).match(/<h2>([^<]+)<\/h2>/);
+      rotuloAtual = m ? m[1] : ("rubrica " + id);
+      /* o cabeçalho é corrigido no microtask seguinte, quando este HTML já
+         estiver no DOM. Prende-se ao momento em que a rubrica é produzida,
+         e não a um render qualquer. */
+      Promise.resolve().then(function () {
+        try { corrigirCabecalho(true); } catch (e) {}
+      });
+      try { html += blocoRealizado(id, rotuloAtual); }
+      catch (e) {
+        html += '<div class="pl-prem"><b>O realizado de 2026 não pôde ser lido ' +
+                "agora.</b><span>A matriz de 2027 acima segue íntegra.</span></div>";
+      }
+      return html;
+    };
+    /* lê o registro uma vez, cedo, e repinta quando chegar */
+    setTimeout(function () {
+      registroEsportes().then(function (r) {
+        /* repinta só se NÃO houver uma tela de rubrica no ar: repintar por
+           cima dela apagaria o cabeçalho que acabou de ser corrigido. */
+        var main = document.getElementById("main");
+        if (main && main.querySelector("[data-espvolta]")) return;
+        if (r && A.render) { try { A.render(); } catch (e) {} }
+      });
+    }, 1200);
+  }
+
+  /* ── Parte 2 · o cabeçalho deixa de dizer a modalidade ─────────────── */
+  /* `daRubrica` diz que a chamada vem do próprio render da rubrica, quando o
+     HTML ainda não chegou ao DOM. Fora disso, só corrige se a tela de rubrica
+     estiver mesmo no ar — senão o cabeçalho nunca voltaria ao normal. */
+  function corrigirCabecalho(daRubrica) {
+    var main = document.getElementById("main");
+    if (!main || !rotuloAtual) return;
+    if (!daRubrica && !main.querySelector("[data-espvolta]")) return;
+    /* o cabeçalho da página fica FORA de #main */
+    var tits = document.querySelectorAll("h1, h2");
+    for (var i = 0; i < tits.length; i++) {
+      var t = tits[i];
+      if (main.contains(t)) continue;
+      var txt = (t.textContent || "").trim();
+      if (/^Esportes\s*[·•-]/.test(txt)) {
+        if (!t.getAttribute("data-v19-orig")) {
+          t.setAttribute("data-v19-orig", txt);
+        }
+        t.textContent = "Esportes · " + (rotuloAtual || "visão consolidada");
+        return;
+      }
+    }
+  }
+  function restaurarCabecalho() {
+    var main = document.getElementById("main");
+    /* enquanto a tela de rubrica estiver no ar, o cabeçalho corrigido fica */
+    if (main && main.querySelector("[data-espvolta]")) return;
+    var tits = document.querySelectorAll("[data-v19-orig]");
+    for (var i = 0; i < tits.length; i++) {
+      tits[i].textContent = tits[i].getAttribute("data-v19-orig");
+      tits[i].removeAttribute("data-v19-orig");
+    }
+  }
+  if (typeof A.render === "function") {
+    var rOrig = A.render;
+    A.render = function () {
+      var r = rOrig.apply(this, arguments);
+      try { restaurarCabecalho(); corrigirCabecalho(); } catch (e) {}
+      return r;
+    };
+  }
+
+  /* ── diagnóstico, não desenha nada ─────────────────────────────────── */
+  window.SOGIPA_V19 = {
+    blocoRealizado: blocoRealizado,
+    registro: function () { return REG; },
+    carregarRegistro: registroEsportes,
+    diagnostico: function (id) {
+      var alvo = id || 78;
+      var g = serie(alvo, "g26"), o = serie(alvo, "o26");
+      return {
+        linha: alvo,
+        mesesComRealizado: g ? g.map(function (v, k) { return tem(v) ? k + 1 : null; })
+                               .filter(Boolean) : [],
+        mesesComOrcado2026: o ? o.filter(tem).length : 0,
+        registroLido: !!REG,
+        competenciasNoRegistro: REG ? Object.keys(REG.competencias || {}) : null,
+        rotuloAtual: rotuloAtual,
+        envolve: "A.L[linha].g26 (realizado) e A.L[linha].o26 (orçado 2026)"
+      };
+    }
+  };
+})();
+</script>
+
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   V19.1 · GESTÃO FINANCEIRA DE ESPORTES POR MODALIDADE
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+  var A = window.APP;
+  if (!A) return;
+
+  var MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+               "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+  var LINHAS_DESP = [78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94];
+  var LINHAS_REC = [23, 24, 25, 26, 27, 28, 29, 30, 31];
+
+  /* modalidades reconhecidas pelo NOME do centro de custo. Lidas das fontes,
+     não inventadas. A ordem importa: o prefixo mais específico vem antes. */
+  var MODALIDADES = [
+    ["GIN.ARTISTICA", "Ginástica Artística"], ["GINASTICA ARTISTICA", "Ginástica Artística"],
+    ["GIN.RIT", "Ginástica Rítmica"], ["GINASTICA RITMICA", "Ginástica Rítmica"],
+    ["GIN RIT", "Ginástica Rítmica"],
+    ["TENIS DE MESA", "Tênis de Mesa"], ["BEACH TENNIS", "Beach Tênis"],
+    ["BEACH TENIS", "Beach Tênis"],
+    ["TENIS", "Tênis"], ["VOLEI", "Vôlei"], ["JUDO", "Judô"],
+    ["BASQUETE", "Basquete"], ["ATLETISMO", "Atletismo"], ["PUNHOBOL", "Punhobol"],
+    ["FUTEBOL", "Futebol"], ["NATACAO", "Natação"], ["CORRIDA", "Corrida"],
+    ["FITNESS", "Fitness"], ["RECREACAO", "Recreação"], ["VETERANOS", "Veteranos"],
+    ["MASSOTERAPIA", "Massoterapia"], ["MUSCULACAO", "Musculação"]
+  ];
+  /* centros da ÁREA de esportes que não são de uma modalidade. Ficam à parte:
+     distribuí-los entre modalidades seria rateio sem critério aprovado. */
+  var AREA = ["SECRET.ESPORTIVA", "GERENCIA ESPORTIVA", "CENTRO DE ESPORTES",
+              "DEPTO ESPORTIVO", "DEPARTAMENTO ESPORTIVO", "ESPORTE GERAL"];
+
+  function norm(s) {
+    return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+  }
+  function esc(x) {
+    return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function reais(v) {
+    if (v === null || v === undefined || !isFinite(Number(v))) return "—";
+    return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2,
+                                               maximumFractionDigits: 2 });
+  }
+  function mil(v) { return (v === null || v === undefined) ? "—" : reais(Number(v) * 1000); }
+  function pct(v) {
+    if (v === null || v === undefined || !isFinite(Number(v))) return "N/D";
+    return (Number(v) >= 0 ? "+" : "") +
+      Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 1,
+                                          maximumFractionDigits: 1 }) + "%";
+  }
+  function tem(v) { return v !== null && v !== undefined; }
+  function serie(id, c) { var l = A.L && A.L[id]; return l && Array.isArray(l[c]) ? l[c] : null; }
+
+  /* centro de custo → { modalidade, frente } ou { area: true } ou null */
+  function classificarCC(cc) {
+    var n = norm(cc);
+    for (var i = 0; i < AREA.length; i++) {
+      if (n.indexOf(norm(AREA[i])) === 0) return { area: true, cc: cc };
+    }
+    for (var j = 0; j < MODALIDADES.length; j++) {
+      var chave = norm(MODALIDADES[j][0]);
+      if (n.indexOf(chave) === 0) {
+        var resto = cc.substring(MODALIDADES[j][0].length).replace(/^[\s\-·.]+/, "").trim();
+        return { modalidade: MODALIDADES[j][1], frente: resto || "(sem frente)", cc: cc };
+      }
+    }
+    return null;
+  }
+
+  /* ─── leitura dos registros, uma vez cada ─────────────────────────── */
+  var CACHE = {};
+  function lerChave(chave) {
+    if (CACHE[chave] !== undefined) return Promise.resolve(CACHE[chave]);
+    var P = window.PERSISTENCIA_V16;
+    if (!P || !P.lerChave) { CACHE[chave] = null; return Promise.resolve(null); }
+    return Promise.resolve(P.lerChave(chave, "competencias")).then(function (rl) {
+      CACHE[chave] = (rl && rl.ok && rl.existe && rl.doc) ? rl.doc : null;
+      return CACHE[chave];
+    }, function () { CACHE[chave] = null; return null; });
+  }
+  var CHAVES = ["esportes:realizado:2026", "pessoal-apoio:realizado:2026",
+                "despesas-variaveis:realizado:2026", "despesas-fixas:realizado:2026"];
+  function carregarTudo() { return Promise.all(CHAVES.map(lerChave)); }
+
+  /* soma por centro de custo de um registro, só valores numéricos */
+  function porCC(doc) {
+    var r = {};
+    if (!doc || !doc.competencias) return r;
+    Object.keys(doc.competencias).forEach(function (ck) {
+      var c = doc.competencias[ck], det = c && c.detalhe;
+      if (!det) return;
+      Object.keys(det).forEach(function (cc) {
+        var v = det[cc], s = 0;
+        if (v && typeof v === "object") {
+          Object.keys(v).forEach(function (k) {
+            var n = Number(v[k]);
+            if (isFinite(n)) s += n;
+          });
+        }
+        if (!s) return;
+        r[cc] = r[cc] || {};
+        r[cc][ck] = (r[cc][ck] || 0) + s;
+        r[cc].total = (r[cc].total || 0) + s;
+      });
+    });
+    return r;
+  }
+
+  /* ═══ 1 · a correção do acumulado ═════════════════════════════════ */
+  var V19 = window.SOGIPA_V19;
+  if (V19 && typeof V19.blocoRealizado === "function") {
+    var blocoOriginal = V19.blocoRealizado;
+    /* O defeito: accR somava todos os meses com realizado e accO só os meses
+       com orçado — desvio entre períodos diferentes. Aqui o bloco original é
+       substituído por um que só compara competências equivalentes. */
+    V19.blocoRealizado = function (id, rotulo) {
+      var g26 = serie(id, "g26"), o26 = serie(id, "o26");
+      var comReal = [], comAmbos = [];
+      for (var k = 0; k < 12; k++) {
+        if (g26 && tem(g26[k])) {
+          comReal.push(k);
+          if (o26 && tem(o26[k])) comAmbos.push(k);
+        }
+      }
+      var out = '<div class="gap"></div><div class="pl-ctx"><div>' +
+        "<h2>Realizado × Orçado — 2026</h2><span>" + esc(rotulo || ("rubrica " + id)) +
+        " · rubrica DRE " + id + " · contabilidade de 2026</span></div></div>";
+      if (!comReal.length) {
+        return out + '<div class="pl-prem"><b>Sem realizado de 2026 nesta rubrica.</b>' +
+          "<span>Nenhuma competência com lançamento contábil. " +
+          "Ausência de informação não é valor zero.</span></div>";
+      }
+      out += '<div class="pl-prem"><b>Comparação do exercício de 2026</b>' +
+        "<span>O desvio acumulado cobre apenas as competências em que HÁ " +
+        "orçado E realizado — comparar períodos diferentes produziria um desvio falso. " +
+        "O total realizado disponível aparece em linha própria. O orçamento de 2027 " +
+        "não entra nesta comparação.</span></div>";
+      out += '<div class="tw"><table><thead><tr><th>Competência</th>' +
+        '<th class="num">Orçado 2026</th><th class="num">Realizado 2026</th>' +
+        '<th class="num">Desvio R$</th><th class="num">Desvio %</th>' +
+        "<th>Classificação</th></tr></thead><tbody>";
+      var accO = 0, accRcomp = 0, accRtot = 0;
+      comReal.forEach(function (k) {
+        var o = (o26 && tem(o26[k])) ? Number(o26[k]) : null;
+        var r = Number(g26[k]);
+        accRtot += r;
+        if (o !== null) { accO += o; accRcomp += r; }
+        var d = (o === null) ? null : (r - o);
+        var p = (o === null || Math.abs(o) < 1e-9) ? null : (d / Math.abs(o)) * 100;
+        out += "<tr><td>" + MESES[k] + "/26</td>" +
+          '<td class="num">' + (o === null ? "N/D" : mil(o)) + "</td>" +
+          '<td class="num">' + mil(r) + "</td>" +
+          '<td class="num">' + (d === null ? "N/D" : mil(d)) + "</td>" +
+          '<td class="num">' + pct(p) + "</td><td>" +
+          (d === null ? "N/D" : (d <= 0 ? "favorável" : "desfavorável")) + "</td></tr>";
+      });
+      if (comAmbos.length) {
+        var dC = accRcomp - accO;
+        var pC = Math.abs(accO) < 1e-9 ? null : (dC / Math.abs(accO)) * 100;
+        out += '<tr class="grp"><td><b>Acumulado comparável · ' + comAmbos.length +
+          " mês(es) com orçado e realizado</b></td>" +
+          '<td class="num"><b>' + mil(accO) + "</b></td>" +
+          '<td class="num"><b>' + mil(accRcomp) + "</b></td>" +
+          '<td class="num"><b>' + mil(dC) + "</b></td>" +
+          '<td class="num"><b>' + pct(pC) + "</b></td><td><b>" +
+          (dC <= 0 ? "favorável" : "desfavorável") + "</b></td></tr>";
+      } else {
+        out += '<tr class="grp"><td><b>Acumulado comparável</b></td>' +
+          '<td class="num"><b>N/D</b></td><td class="num"><b>N/D</b></td>' +
+          '<td class="num"><b>N/D</b></td><td class="num"><b>N/D</b></td>' +
+          "<td><b>N/D</b></td></tr>";
+      }
+      if (comReal.length !== comAmbos.length) {
+        out += '<tr class="grp"><td><b>Total realizado disponível · ' + comReal.length +
+          " mês(es)</b></td>" +
+          '<td class="num"><b>N/D</b></td>' +
+          '<td class="num"><b>' + mil(accRtot) + "</b></td>" +
+          '<td class="num"><b>N/D</b></td><td class="num"><b>N/D</b></td>' +
+          "<td><b>N/D</b></td></tr>";
+      }
+      out += "</tbody></table></div>";
+      if (comReal.length !== comAmbos.length) {
+        out += '<div class="pl-prem"><b>' + (comReal.length - comAmbos.length) +
+          " competência(s) têm realizado sem orçado de 2026.</b>" +
+          "<span>Elas entram no total realizado, mas NÃO no desvio: o desvio compara " +
+          "exclusivamente competências equivalentes. Nenhum valor foi estimado.</span></div>";
+      }
+      /* o detalhe de contas e centros vem do bloco original, que já o monta */
+      try {
+        var orig = blocoOriginal(id, rotulo);
+        var i = orig.indexOf("Contas respons");
+        if (i > 0) {
+          var j = orig.lastIndexOf('<div class="gap"></div>', i);
+          if (j > 0) out += orig.substring(j);
+        }
+      } catch (e) {}
+      return out;
+    };
+  }
+
+  /* ═══ 2 · abas novas ══════════════════════════════════════════════ */
+  var EV = window.ESPORTES_VIEW;
+  if (EV && EV.ABAS) {
+    EV.ABAS.forEach(function (x) {
+      if (x.id === "matriz") x.nome = "Planejamento 2027";
+    });
+    var temR = EV.ABAS.some(function (x) { return x.id === "real26"; });
+    if (!temR) {
+      EV.ABAS.push({ id: "real26", nome: "Realizado × Orçado 2026" });
+      EV.ABAS.push({ id: "hist26", nome: "Histórico" });
+    }
+  }
+
+  function barraAbas(ativa) {
+    if (!EV || !EV.ABAS) return "";
+    return '<div class="row" style="margin-bottom:18px;flex-wrap:wrap">' +
+      EV.ABAS.map(function (x) {
+        return '<button class="subtab' + (ativa === x.id ? " active" : "") +
+          '" data-espaba="' + x.id + '">' + esc(x.nome) + "</button>";
+      }).join("") + "</div>";
+  }
+
+  /* ─── painel Realizado × Orçado 2026, todas as rubricas ──────────── */
+  function painelReal26() {
+    var out = barraAbas("real26");
+    out += '<div class="pl-ctx"><div><h2>Realizado × Orçado 2026</h2>' +
+      "<span>Despesas esportivas diretas · rubricas 78 a 94 da DRE</span></div></div>";
+    var meses = {}, totL = {};
+    LINHAS_DESP.forEach(function (id) {
+      var g = serie(id, "g26");
+      if (!g) return;
+      for (var k = 0; k < 12; k++) {
+        if (tem(g[k])) { meses[k] = true; totL[id] = (totL[id] || 0) + Number(g[k]); }
+      }
+    });
+    var ks = Object.keys(meses).map(Number).sort(function (a, b) { return a - b; });
+    if (!ks.length) {
+      return out + '<div class="pl-prem"><b>Sem realizado de 2026.</b>' +
+        "<span>Ausência de informação não é valor zero.</span></div>";
+    }
+    out += '<div class="pl-prem"><b>Por rubrica e competência</b>' +
+      "<span>Valores da contabilidade de 2026, como gravados. Onde não há " +
+      "lançamento, travessão — nunca zero.</span></div>";
+    out += '<div class="tw"><table><thead><tr><th>Rubrica</th>' +
+      ks.map(function (k) { return '<th class="num">' + MESES[k] + "</th>"; }).join("") +
+      '<th class="num">Total</th></tr></thead><tbody>';
+    var somaMes = {}, somaTot = 0;
+    LINHAS_DESP.forEach(function (id) {
+      var g = serie(id, "g26");
+      var nome = (A.L[id] && A.L[id].nome) ? A.L[id].nome : ("linha " + id);
+      var temAlgum = g && ks.some(function (k) { return tem(g[k]); });
+      if (!temAlgum) return;
+      var t = 0;
+      out += "<tr><td>" + esc(nome) + "</td>";
+      ks.forEach(function (k) {
+        var v = (g && tem(g[k])) ? Number(g[k]) : null;
+        if (v !== null) { t += v; somaMes[k] = (somaMes[k] || 0) + v; }
+        out += '<td class="num">' + (v === null ? "—" : mil(v)) + "</td>";
+      });
+      somaTot += t;
+      out += '<td class="num">' + mil(t) + "</td></tr>";
+    });
+    out += '<tr class="grp"><td><b>Total das despesas esportivas diretas</b></td>' +
+      ks.map(function (k) {
+        return '<td class="num"><b>' + (tem(somaMes[k]) ? mil(somaMes[k]) : "—") + "</b></td>";
+      }).join("") + '<td class="num"><b>' + mil(somaTot) + "</b></td></tr>";
+    out += "</tbody></table></div>";
+    out += '<div class="pl-prem"><b>Estes são os números conciliados da linha 77.</b>' +
+      "<span>Despesas esportivas DIRETAS. Não incluem pessoal de apoio nem despesas " +
+      "de funcionamento: o custo operacional completo da modalidade está na Visão " +
+      "Geral.</span></div>";
+    return out;
+  }
+
+  /* ─── painel Histórico ───────────────────────────────────────────── */
+  function painelHist26() {
+    var out = barraAbas("hist26");
+    out += '<div class="pl-ctx"><div><h2>Histórico</h2>' +
+      "<span>Exercícios e competências efetivamente disponíveis</span></div></div>";
+    out += '<div class="pl-prem"><b>Nenhuma série foi criada.</b>' +
+      "<span>Esta tela mostra apenas o que existe gravado. Competência sem " +
+      "informação não aparece como zero: aparece como ausência.</span></div>";
+    var camadas = [["r25", "Realizado 2025"], ["o26", "Orçado 2026"],
+                   ["g26", "Realizado 2026"], ["o27", "Orçado 2027"]];
+    out += '<div class="tw"><table><thead><tr><th>Rubrica</th>' +
+      camadas.map(function (c) { return '<th class="num">' + c[1] + "</th>"; }).join("") +
+      "</tr></thead><tbody>";
+    LINHAS_DESP.forEach(function (id) {
+      var nome = (A.L[id] && A.L[id].nome) ? A.L[id].nome : ("linha " + id);
+      var cels = camadas.map(function (c) {
+        var s = serie(id, c[0]);
+        if (!s) return '<td class="num">—</td>';
+        var n = 0, prim = null, ult = null;
+        for (var k = 0; k < 12; k++) {
+          if (tem(s[k])) { n++; if (prim === null) prim = k; ult = k; }
+        }
+        if (!n) return '<td class="num">—</td>';
+        return '<td class="num">' + n + " mês(es) · " + MESES[prim] +
+               (ult !== prim ? "–" + MESES[ult] : "") + "</td>";
+      });
+      out += "<tr><td>" + esc(nome) + "</td>" + cels.join("") + "</tr>";
+    });
+    out += "</tbody></table></div>";
+    return out;
+  }
+
+  /* ─── Visão Geral: a gestão financeira por modalidade ────────────── */
+  function visaoFinanceira() {
+    var esp = CACHE["esportes:realizado:2026"];
+    var pes = CACHE["pessoal-apoio:realizado:2026"];
+    var dv = CACHE["despesas-variaveis:realizado:2026"];
+    var df = CACHE["despesas-fixas:realizado:2026"];
+    if (!esp) {
+      return '<div class="gap"></div><div class="pl-prem">' +
+        "<b>A gestão por modalidade ainda não foi lida do banco.</b>" +
+        "<span>Abra novamente em instantes. Nenhum valor foi estimado.</span></div>";
+    }
+    var mods = {}, areaSep = {}, naoClass = {};
+    function somar(doc, campo) {
+      var cc = porCC(doc);
+      Object.keys(cc).forEach(function (nome) {
+        var c = classificarCC(nome), v = cc[nome].total;
+        if (!v) return;
+        if (c && c.modalidade) {
+          var m = mods[c.modalidade] = mods[c.modalidade] ||
+            { direta: 0, pessoal: 0, func: 0, frentes: {} };
+          m[campo] += v;
+          m.frentes[c.frente] = (m.frentes[c.frente] || 0) + v;
+        } else if (c && c.area) {
+          areaSep[nome] = areaSep[nome] || { direta: 0, pessoal: 0, func: 0 };
+          areaSep[nome][campo] += v;
+        } else if (campo === "direta") {
+          naoClass[nome] = (naoClass[nome] || 0) + v;
+        }
+      });
+    }
+    somar(esp, "direta");
+    if (pes) somar(pes, "pessoal");
+    if (dv) somar(dv, "func");
+    if (df) somar(df, "func");
+
+    var out = '<div class="gap"></div><div class="pl-ctx"><div>' +
+      "<h2>Gestão financeira por modalidade — 2026</h2>" +
+      "<span>Realizado contábil de 2026, atribuído pelo centro de custo</span>" +
+      "</div></div>";
+    out += '<div class="pl-prem"><b>Como a atribuição foi feita</b>' +
+      "<span>Cada valor fica na modalidade que o próprio centro de custo nomeia. " +
+      "<b>Nenhum rateio foi inventado.</b> Centro de custo da área de Esportes que " +
+      "não nomeia uma modalidade — Secretaria Esportiva, Gerência Esportiva, " +
+      "Centro de Esportes — fica em linha separada, abaixo.</span></div>";
+
+    var nomes = Object.keys(mods).sort(function (a, b) {
+      var sa = mods[a].direta + mods[a].pessoal + mods[a].func;
+      var sb = mods[b].direta + mods[b].pessoal + mods[b].func;
+      return sb - sa;
+    });
+    if (!nomes.length) {
+      out += '<div class="pl-prem"><b>Nenhum centro de custo nomeou uma modalidade.</b></div>';
+      return out;
+    }
+    out += '<div class="tw"><table><thead><tr><th>Modalidade</th>' +
+      '<th class="num">Despesas diretas</th><th class="num">Pessoal de apoio atribuível</th>' +
+      '<th class="num">Funcionamento atribuível</th>' +
+      '<th class="num">Custo total atribuído</th>' +
+      "<th>Receita</th></tr></thead><tbody>";
+    var tD = 0, tP = 0, tF = 0;
+    nomes.forEach(function (n) {
+      var m = mods[n], tot = m.direta + m.pessoal + m.func;
+      tD += m.direta; tP += m.pessoal; tF += m.func;
+      out += "<tr><td>" + esc(n) + "</td>" +
+        '<td class="num">' + reais(m.direta) + "</td>" +
+        '<td class="num">' + (m.pessoal ? reais(m.pessoal) : "—") + "</td>" +
+        '<td class="num">' + (m.func ? reais(m.func) : "—") + "</td>" +
+        '<td class="num">' + reais(tot) + "</td>" +
+        "<td>N/D</td></tr>";
+    });
+    out += '<tr class="grp"><td><b>Total atribuído a modalidades</b></td>' +
+      '<td class="num"><b>' + reais(tD) + "</b></td>" +
+      '<td class="num"><b>' + reais(tP) + "</b></td>" +
+      '<td class="num"><b>' + reais(tF) + "</b></td>" +
+      '<td class="num"><b>' + reais(tD + tP + tF) + "</b></td>" +
+      "<td><b>N/D</b></td></tr></tbody></table></div>";
+
+    out += '<div class="pl-prem"><b>Por que a coluna de receita responde N/D</b>' +
+      "<span>As receitas esportivas de 2026 estão gravadas nas linhas 23 a 31 da DRE, " +
+      "mas <b>sem detalhe por centro de custo</b>. Sem ele, atribuir receita a uma " +
+      "modalidade seria rateio sem critério — e por isso o resultado operacional " +
+      "por modalidade também não é apresentado. As receitas esportivas totais " +
+      "estão logo abaixo.</span></div>";
+
+    var cAreas = Object.keys(areaSep);
+    if (cAreas.length) {
+      out += '<div class="gap"></div><div class="pl-prem">' +
+        "<b>Custos da área de Esportes, não atribuídos a modalidade</b>" +
+        "<span>Compartilhados, sem critério de rateio aprovado. Ficam aqui, " +
+        "separados, de propósito.</span></div>";
+      out += '<div class="tw"><table><thead><tr><th>Centro de custo</th>' +
+        '<th class="num">Diretas</th><th class="num">Pessoal</th>' +
+        '<th class="num">Funcionamento</th><th class="num">Total</th>' +
+        "</tr></thead><tbody>";
+      var aT = 0;
+      cAreas.sort().forEach(function (n) {
+        var a = areaSep[n], t = a.direta + a.pessoal + a.func;
+        aT += t;
+        out += "<tr><td>" + esc(n) + "</td>" +
+          '<td class="num">' + (a.direta ? reais(a.direta) : "—") + "</td>" +
+          '<td class="num">' + (a.pessoal ? reais(a.pessoal) : "—") + "</td>" +
+          '<td class="num">' + (a.func ? reais(a.func) : "—") + "</td>" +
+          '<td class="num">' + reais(t) + "</td></tr>";
+      });
+      out += '<tr class="grp"><td><b>Total não atribuído</b></td>' +
+        '<td class="num"></td><td class="num"></td><td class="num"></td>' +
+        '<td class="num"><b>' + reais(aT) + "</b></td></tr></tbody></table></div>";
+    }
+
+    /* receitas esportivas, no nível em que existem: a linha da DRE */
+    var mesesR = {}, algumaR = false;
+    LINHAS_REC.forEach(function (id) {
+      var g = serie(id, "g26");
+      if (!g) return;
+      for (var k = 0; k < 12; k++) if (tem(g[k])) { mesesR[k] = true; algumaR = true; }
+    });
+    if (algumaR) {
+      var kr = Object.keys(mesesR).map(Number).sort(function (a, b) { return a - b; });
+      out += '<div class="gap"></div><div class="pl-ctx"><div>' +
+        "<h2>Receitas esportivas — 2026</h2><span>Linhas 23 a 31 da DRE · " +
+        "sem detalhe por centro de custo</span></div></div>";
+      out += '<div class="tw"><table><thead><tr><th>Linha</th>' +
+        kr.map(function (k) { return '<th class="num">' + MESES[k] + "</th>"; }).join("") +
+        '<th class="num">Total</th></tr></thead><tbody>';
+      var sm = {}, st = 0;
+      LINHAS_REC.forEach(function (id) {
+        var g = serie(id, "g26");
+        if (!g || !kr.some(function (k) { return tem(g[k]); })) return;
+        var nome = (A.L[id] && A.L[id].nome) ? A.L[id].nome : ("linha " + id), t = 0;
+        out += "<tr><td>" + esc(nome) + "</td>";
+        kr.forEach(function (k) {
+          var v = tem(g[k]) ? Number(g[k]) : null;
+          if (v !== null) { t += v; sm[k] = (sm[k] || 0) + v; }
+          out += '<td class="num">' + (v === null ? "—" : mil(v)) + "</td>";
+        });
+        st += t;
+        out += '<td class="num">' + mil(t) + "</td></tr>";
+      });
+      out += '<tr class="grp"><td><b>Total das receitas esportivas</b></td>' +
+        kr.map(function (k) {
+          return '<td class="num"><b>' + (tem(sm[k]) ? mil(sm[k]) : "—") + "</b></td>";
+        }).join("") + '<td class="num"><b>' + mil(st) + "</b></td></tr>";
+      out += "</tbody></table></div>";
+      if (kr.indexOf(7) < 0) {
+        out += '<div class="pl-prem"><b>Agosto não aparece nas receitas.</b>' +
+          "<span>Não existe receita de agosto em nenhuma das fontes contábeis. " +
+          "Por isso o resultado operacional de 2026 não fecha até outubro.</span></div>";
+      }
+    }
+    return out;
+  }
+
+  /* ─── embrulha o render de Esportes ──────────────────────────────── */
+  if (EV && typeof EV.render === "function") {
+    var rOrig = EV.render;
+    EV.render = function () {
+      var S = A.state;
+      /* as telas de rubrica e de modalidade seguem como estão */
+      if (S.espRubrica) return rOrig.apply(this, arguments);
+      if (S.espAba === "real26") { try { return painelReal26(); } catch (e) {} }
+      if (S.espAba === "hist26") { try { return painelHist26(); } catch (e) {} }
+      var html = rOrig.apply(this, arguments);
+      if (S.espAba !== "matriz") {
+        try { html += visaoFinanceira(); } catch (e) {}
+      }
+      return html;
+    };
+    setTimeout(function () {
+      carregarTudo().then(function () {
+        if (A.state.modulo === "esportes" && A.render) {
+          try { A.render(); } catch (e) {}
+        }
+      });
+    }, 1400);
+  }
+
+  window.SOGIPA_V191 = {
+    classificarCC: classificarCC, porCC: porCC, carregar: carregarTudo,
+    painelReal26: painelReal26, painelHist26: painelHist26,
+    visaoFinanceira: visaoFinanceira,
+    diagnostico: function () {
+      return {
+        abas: EV && EV.ABAS ? EV.ABAS.map(function (x) { return x.id + ":" + x.nome; }) : null,
+        registros: Object.keys(CACHE).map(function (k) {
+          return k + "=" + (CACHE[k] ? "lido" : "ausente");
+        }),
+        correcaoAcumulado: "accO e accR cobrem apenas competências com ambos"
+      };
+    }
+  };
+})();
+</script>
+
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   V20 · RECEITAS POR MODALIDADE E RESULTADO OPERACIONAL
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+  var A = window.APP, F = window.SOGIPA_V191;
+  if (!A || !F) return;
+
+  var CH_REC = "esportes-receitas:realizado:2026";
+  var COMPS_COMPARAVEIS = ["2026-09", "2026-10"];   /* agosto não tem receita */
+  var REC = null;
+
+  function esc(x) {
+    return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function reais(v) {
+    if (v === null || v === undefined || !isFinite(Number(v))) return "—";
+    return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2,
+                                               maximumFractionDigits: 2 });
+  }
+  function pct(v) {
+    if (v === null || v === undefined || !isFinite(Number(v))) return "N/D";
+    return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 1,
+                                               maximumFractionDigits: 1 }) + "%";
+  }
+
+  function lerReceitas() {
+    if (REC !== null) return Promise.resolve(REC);
+    var P = window.PERSISTENCIA_V16;
+    if (!P || !P.lerChave) { REC = false; return Promise.resolve(REC); }
+    return Promise.resolve(P.lerChave(CH_REC, "competencias")).then(function (rl) {
+      REC = (rl && rl.ok && rl.existe && rl.doc) ? rl.doc : false;
+      return REC;
+    }, function () { REC = false; return REC; });
+  }
+
+  /* soma por centro de custo, restrita às competências pedidas */
+  function porCCem(doc, comps) {
+    var r = {};
+    if (!doc || !doc.competencias) return r;
+    Object.keys(doc.competencias).forEach(function (ck) {
+      if (comps && comps.indexOf(ck) < 0) return;
+      var c = doc.competencias[ck], det = c && c.detalhe;
+      if (!det) return;
+      Object.keys(det).forEach(function (cc) {
+        var v = det[cc], s = 0;
+        if (v && typeof v === "object") {
+          Object.keys(v).forEach(function (k) {
+            var n = Number(v[k]);
+            if (isFinite(n)) s += n;
+          });
+        }
+        if (s) r[cc] = (r[cc] || 0) + s;
+      });
+    });
+    return r;
+  }
+
+  function nova() {
+    var esp = F.cacheDespesas ? F.cacheDespesas() : null;
+    /* o cache da V19.1 não é exposto; relemos pelo mesmo caminho */
+    return montar();
+  }
+
+  function montar() {
+    var P = window.PERSISTENCIA_V16;
+    var chaves = ["esportes:realizado:2026", "pessoal-apoio:realizado:2026",
+                  "despesas-variaveis:realizado:2026", "despesas-fixas:realizado:2026"];
+    return Promise.all(chaves.map(function (k) {
+      return Promise.resolve(P.lerChave(k, "competencias")).then(function (rl) {
+        return (rl && rl.ok && rl.existe && rl.doc) ? rl.doc : null;
+      }, function () { return null; });
+    })).then(function (docs) {
+      return lerReceitas().then(function (rec) {
+        return { esp: docs[0], pes: docs[1], dv: docs[2], df: docs[3], rec: rec || null };
+      });
+    });
+  }
+
+  var DADOS = null;
+
+  function visaoV20() {
+    if (!DADOS) {
+      return '<div class="gap"></div><div class="pl-prem">' +
+        "<b>A gestão por modalidade ainda não foi lida do banco.</b>" +
+        "<span>Abra novamente em instantes. Nenhum valor foi estimado.</span></div>";
+    }
+    var comps = COMPS_COMPARAVEIS;
+    var mods = {}, area = {}, naoCl = {};
+    function somar(doc, campo) {
+      var cc = porCCem(doc, comps);
+      Object.keys(cc).forEach(function (nome) {
+        var c = F.classificarCC(nome), v = cc[nome];
+        if (!v) return;
+        if (c && c.modalidade) {
+          var m = mods[c.modalidade] = mods[c.modalidade] ||
+            { rec: 0, direta: 0, pessoal: 0, func: 0, temRec: false };
+          m[campo] += v;
+          if (campo === "rec") m.temRec = true;
+        } else if (c && c.area) {
+          area[nome] = area[nome] || { rec: 0, direta: 0, pessoal: 0, func: 0 };
+          area[nome][campo] += v;
+        } else {
+          naoCl[nome] = naoCl[nome] || { rec: 0, direta: 0, pessoal: 0, func: 0 };
+          naoCl[nome][campo] += v;
+        }
+      });
+    }
+    somar(DADOS.esp, "direta");
+    if (DADOS.pes) somar(DADOS.pes, "pessoal");
+    if (DADOS.dv) somar(DADOS.dv, "func");
+    if (DADOS.df) somar(DADOS.df, "func");
+    if (DADOS.rec) somar(DADOS.rec, "rec");
+
+    var out = '<div class="gap"></div><div class="pl-ctx"><div>' +
+      "<h2>Resultado operacional por modalidade — set e out/2026</h2>" +
+      "<span>Receita e custo da MESMA janela, atribuídos pelo centro de custo</span>" +
+      "</div></div>";
+    out += '<div class="pl-prem"><b>A janela é setembro e outubro, e só ela</b>' +
+      "<span>Agosto tem despesa mas <b>não tem receita em fonte alguma</b>, então " +
+      "entraria só de um lado e falsearia o resultado. Fica de fora, e aparece como " +
+      "N/D. A atribuição é LIDA do nome do centro de custo — <b>nenhum rateio " +
+      "foi inventado</b>. Mensalidades sociais, mensalidades de dependentes e COFINS " +
+      "estão na pasta Esportiva mas <b>não são receita de Esportes</b> e ficaram " +
+      "fora.</span></div>";
+
+    var nomes = Object.keys(mods).sort(function (a, b) {
+      var ra = mods[a].rec, rb = mods[b].rec;
+      if (rb !== ra) return rb - ra;
+      return (mods[b].direta + mods[b].pessoal + mods[b].func) -
+             (mods[a].direta + mods[a].pessoal + mods[a].func);
+    });
+    if (!nomes.length) {
+      return out + '<div class="pl-prem"><b>Nenhum centro de custo nomeou uma modalidade.</b></div>';
+    }
+    out += '<div class="tw"><table><thead><tr><th>Modalidade</th>' +
+      '<th class="num">Receita</th><th class="num">Despesas diretas</th>' +
+      '<th class="num">Pessoal de apoio</th><th class="num">Funcionamento</th>' +
+      '<th class="num">Custo total</th><th class="num">Resultado</th>' +
+      '<th class="num">Margem</th></tr></thead><tbody>';
+    var T = { rec: 0, direta: 0, pessoal: 0, func: 0 };
+    var houve = { rec: false, direta: false, pessoal: false, func: false };
+    nomes.forEach(function (n) {
+      var m = mods[n];
+      var custo = m.direta + m.pessoal + m.func;
+      var res = m.temRec ? (m.rec - custo) : null;
+      var mg = (m.temRec && Math.abs(m.rec) > 1e-9) ? (res / Math.abs(m.rec)) * 100 : null;
+      T.rec += m.rec; T.direta += m.direta; T.pessoal += m.pessoal; T.func += m.func;
+      ["rec", "direta", "pessoal", "func"].forEach(function (c) {
+        if (m[c]) houve[c] = true;
+      });
+      out += "<tr><td>" + esc(n) + "</td>" +
+        '<td class="num">' + (m.temRec ? reais(m.rec) : "N/D") + "</td>" +
+        '<td class="num">' + (m.direta ? reais(m.direta) : "—") + "</td>" +
+        '<td class="num">' + (m.pessoal ? reais(m.pessoal) : "—") + "</td>" +
+        '<td class="num">' + (m.func ? reais(m.func) : "—") + "</td>" +
+        '<td class="num">' + reais(custo) + "</td>" +
+        '<td class="num">' + (res === null ? "N/D" : reais(res)) + "</td>" +
+        '<td class="num">' + pct(mg) + "</td></tr>";
+    });
+    var custoT = T.direta + T.pessoal + T.func;
+    var resT = T.rec - custoT;
+    var mgT = Math.abs(T.rec) > 1e-9 ? (resT / Math.abs(T.rec)) * 100 : null;
+    out += '<tr class="grp"><td><b>Total identificado por modalidade</b></td>' +
+      '<td class="num"><b>' + reais(T.rec) + "</b></td>" +
+      '<td class="num"><b>' + reais(T.direta) + "</b></td>" +
+      '<td class="num"><b>' + (houve.pessoal ? reais(T.pessoal) : "N/D") + "</b></td>" +
+      '<td class="num"><b>' + (houve.func ? reais(T.func) : "N/D") + "</b></td>" +
+      '<td class="num"><b>' + reais(custoT) + "</b></td>" +
+      '<td class="num"><b>' + reais(resT) + "</b></td>" +
+      '<td class="num"><b>' + pct(mgT) + "</b></td></tr></tbody></table></div>";
+
+    if (!houve.pessoal) {
+      out += '<div class="pl-prem"><b>O pessoal de apoio n\u00e3o veio com detalhe por ' +
+        "centro de custo nesta leitura.</b><span>As competências gravadas trazem o total " +
+        "mas n\u00e3o a abertura. Por isso a coluna responde N/D e <b>o custo total est\u00e1 " +
+        "incompleto</b> — n\u00e3o \u00e9 zero. Preencher a abertura \u00e9 corre\u00e7\u00e3o de " +
+        "compet\u00eancia j\u00e1 gravada, que precisa de autoriza\u00e7\u00e3o.</span></div>";
+    }
+    out += '<div class="pl-prem"><b>Como ler a margem</b>' +
+      "<span>Resultado dividido pela receita da própria modalidade. Onde a modalidade " +
+      "não tem receita identificada, a margem responde N/D — dividir por um " +
+      "denominador que não existe produziria um número sem sentido. O custo " +
+      "continua visível.</span></div>";
+
+    var ca = Object.keys(area);
+    if (ca.length) {
+      out += '<div class="gap"></div><div class="pl-prem">' +
+        "<b>Da área de Esportes, não atribuído a modalidade</b>" +
+        "<span>Secretaria e Gerência Esportiva são compartilhadas, sem critério de " +
+        "rateio aprovado. Ficam aqui, de propósito, e NÃO entram no resultado " +
+        "por modalidade.</span></div>";
+      out += '<div class="tw"><table><thead><tr><th>Centro de custo</th>' +
+        '<th class="num">Receita</th><th class="num">Diretas</th>' +
+        '<th class="num">Pessoal</th><th class="num">Funcionamento</th>' +
+        '<th class="num">Total</th></tr></thead><tbody>';
+      var aT = 0;
+      ca.sort().forEach(function (n) {
+        var a = area[n], t = a.direta + a.pessoal + a.func - a.rec;
+        aT += t;
+        out += "<tr><td>" + esc(n) + "</td>" +
+          '<td class="num">' + (a.rec ? reais(a.rec) : "—") + "</td>" +
+          '<td class="num">' + (a.direta ? reais(a.direta) : "—") + "</td>" +
+          '<td class="num">' + (a.pessoal ? reais(a.pessoal) : "—") + "</td>" +
+          '<td class="num">' + (a.func ? reais(a.func) : "—") + "</td>" +
+          '<td class="num">' + reais(t) + "</td></tr>";
+      });
+      out += '<tr class="grp"><td><b>Custo não atribuído</b></td>' +
+        '<td class="num"></td><td class="num"></td><td class="num"></td>' +
+        '<td class="num"></td><td class="num"><b>' + reais(aT) +
+        "</b></td></tr></tbody></table></div>";
+    }
+    var cn = Object.keys(naoCl);
+    if (cn.length) {
+      out += '<div class="pl-prem"><b>' + cn.length +
+        " centro(s) de custo sem modalidade reconhecida.</b><span>Ficam identificados " +
+        "pelo centro original, como manda a regra. Nenhum valor foi distribuído.</span></div>";
+    }
+    return out;
+  }
+
+  /* substitui a visão da V19.1 */
+  F.visaoFinanceira = visaoV20;
+
+  setTimeout(function () {
+    montar().then(function (d) {
+      DADOS = d;
+      if (A.state.modulo === "esportes" && A.render) {
+        try { A.render(); } catch (e) {}
+      }
+    });
+  }, 1600);
+
+  window.SOGIPA_V20 = {
+    montar: montar,
+    aplicar: function (d) { DADOS = d; },
+    visao: visaoV20,
+    diagnostico: function () {
+      return {
+        janela: COMPS_COMPARAVEIS,
+        receitasLidas: !!(DADOS && DADOS.rec),
+        competenciasReceita: (DADOS && DADOS.rec && DADOS.rec.competencias)
+          ? Object.keys(DADOS.rec.competencias) : null,
+        nota: "Agosto fica fora: tem despesa e nao tem receita em fonte alguma."
+      };
+    }
+  };
 })();
 </script>
 
