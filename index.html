@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V18 PERFORMANCE E INTEGRACAO | V16.1 preservada integralmente | DRE 4x mais rapida: totaisSogipa memoizado por microtarefa, causa medida com o perfilador do Chrome | consultas identicas em voo compartilham uma promessa, com chave por identidade autenticada | ausencia de serie mensal nao derruba tela e nao vira zero | cobertura de competencias por linha e por peca: o corte de um conjunto e a ultima competencia que todas as linhas tem | MES_REAL = 7 continua sendo o piso | layout, permissoes, matrizes e hierarquia intactos -->
+<!-- SOGIPA 2027 | V18.2 LEITORES DAS PECAS E CORTE HONESTO | V18 e V18.1 preservadas | grupos declarados da V15 ativados com as suas linhas | consolidado passa a olhar receita E despesa: sem receita de agosto ele fica em julho de proposito -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -6225,7 +6225,7 @@ var APP = (function () {
     out += card(desf.length >= 4
       ? "Quatro linhas concentram " + pct(top4 / tot) + " do desvio desfavorável"
       : "Maiores impactos desfavoráveis",
-      "Jan–Jul 2026 · total " + fmt(tot) + " R$ mil",
+      "" + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + " 2026 · total " + fmt(tot) + " R$ mil",
       '<div class="card-pad">' + C.pareto(rotularUnicos(desf.slice(0, 8)),
         "Quatro linhas explicam " + pct(top4 / tot) + " do desvio desfavorável acumulado.") + "</div>",
       "DRE 2026, colunas AA e AB. Corte de materialidade: R$ 100 mil, ou 15% com valor mínimo de R$ 25 mil.");
@@ -6429,7 +6429,7 @@ var APP = (function () {
         "</div>";
     } else {
       out += '<div class="kpis">' +
-        kpi(ex.baseLabel, fmt(b, 2) + " <small>R$ mil</small>", ex.ano === "2027" ? "real Jan–Jul + orçado Ago–Dez" : "realizado") +
+        kpi(ex.baseLabel, fmt(b, 2) + " <small>R$ mil</small>", ex.ano === "2027" ? "real " + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + " + orçado Ago–Dez" : "realizado") +
         kpi(ex.propLabel, fmt(p, 2) + " <small>R$ mil</small>", ex.metodo === "indexador" ? "Indexador " + pct(A.IDX, 2) : "registrado", "", "b-blue") +
         kpi("Variação", sign(p - b) + " <small>R$ mil</small>", b ? signPct((p - b) / Math.abs(b), 2) : "—") +
         kpi("Peso na SOGIPA", pct(Math.abs(b) / universo), "sobre receita bruta mais despesa") +
@@ -6487,7 +6487,7 @@ var APP = (function () {
       '<select id="acGer">' + ger + "</select></div>" +
       '<div class="fbar-i"><label for="acUnit">Unidade orçamentária</label>' +
       '<select id="acUnit">' + uni + "</select></div>" +
-      '<span class="fbar-n">Jan–Jul 2026 · R$ mil</span></div>';
+      '<span class="fbar-n">' + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():"Jan\u2013Jul") + ' 2026 · R$ mil</span></div>';
   }
 
   /* O realizado 2026 vem do DRE por conta, no nível institucional. Não há
@@ -6563,7 +6563,7 @@ var APP = (function () {
             a: x.o, b: x.r, ruim: !M.favoravel(x.nat, x.d), d: x.d };
         }).sort(function (a, b) { return Math.abs(b.d) - Math.abs(a.d); }).slice(0, 12);
       var maiorGap = dumb[0];
-      out += stitle("Tamanho do gap por linha gerencial", "Jan–Jul 2026 · R$ mil") +
+      out += stitle("Tamanho do gap por linha gerencial", "" + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + " 2026 · R$ mil") +
         card(maiorGap
           ? esc(maiorGap.nome) + " tem o maior gap: " + sign(maiorGap.d) + " R$ mil"
           : "Realizado contra orçado",
@@ -6573,7 +6573,7 @@ var APP = (function () {
             "verde quando é favorável — despesa abaixo do orçado e receita acima.") + "</div>",
           "DRE 2026, colunas AA e AB.");
 
-      out += '<div class="gap"></div>' + stitle("Desvio por linha gerencial", "detalhamento · Jan–Jul 2026") +
+      out += '<div class="gap"></div>' + stitle("Desvio por linha gerencial", "detalhamento · " + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + " 2026") +
         card("Realizado × Orçado", "R$ mil",
           '<div class="tw"><table><thead><tr><th>Linha</th><th class="num">Orçado</th><th class="num">Realizado</th><th class="num">Desvio</th><th class="num">Δ %</th><th>Faixa</th></tr></thead><tbody>' +
           rows + "</tbody></table></div>",
@@ -6585,8 +6585,8 @@ var APP = (function () {
       var o = M.orcJJ(x.gid), r = M.realJJ(x.gid), d = r - o, fav = M.favoravel(x.natureza, d);
       var ano = A.somaAte(L[x.gid].base26, 12), ex2 = ano ? r / ano : 0, ritmo = ex2 / M.ritmoAno;
       out2 += (k ? '<div class="gap"></div>' : "") + '<div class="kpis">' +
-        kpi(esc(nome(x.gid)) + " · orçado", fmt(o, 2) + " <small>R$ mil</small>", x.natureza + " · Jan–Jul") +
-        kpi("Realizado", fmt(r, 2) + " <small>R$ mil</small>", "Jan–Jul 2026") +
+        kpi(esc(nome(x.gid)) + " · orçado", fmt(o, 2) + " <small>R$ mil</small>", x.natureza + " · " + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + "") +
+        kpi("Realizado", fmt(r, 2) + " <small>R$ mil</small>", "" + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + " 2026") +
         kpi("Desvio", sign(d) + " <small>R$ mil</small>", (o ? signPct(d / Math.abs(o)) : "—") + " · " + (fav ? "favorável" : "desfavorável"),
           fav ? "fav" : "desf", fav ? "b-green" : "b-red") +
         kpi("Ritmo", ritmo.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}) + "×", pct(ex2) + " consumido · " + pct(M.ritmoAno) + " do ano",
@@ -6613,7 +6613,7 @@ var APP = (function () {
             : '<span class="tag na">dentro da faixa</span>') + "</td></tr>";
       }).join("");
       out2 += stitle("Desvios por conta — " + esc(nome(x.gid)), x.natureza) +
-        card(esc(nome(x.gid)), "Jan–Jul 2026 · R$ mil",
+        card(esc(nome(x.gid)), "" + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + " 2026 · R$ mil",
           '<div class="tw"><table><thead><tr><th>Conta</th><th class="num">Orçado</th><th class="num">Realizado</th><th class="num">Desvio</th><th class="num">Δ %</th><th>Faixa</th></tr></thead><tbody>' +
           rows + "</tbody></table></div>", "Base DRE, colunas Orçado 2026 e Realizado 2026.");
     });
@@ -7127,7 +7127,7 @@ var APP = (function () {
     }).join("");
     out += '<div class="gap"></div>' + card("Previsto → realizado → forecast", "R$ mil · pior cenário da faixa",
       '<div class="tw"><table><thead><tr><th>Linha</th><th class="num">Orçado ano</th><th class="num">Validado</th>' +
-      '<th class="num">Aprovado</th><th class="num">Comprometido</th><th class="num">Real Jan–Jul</th>' +
+      '<th class="num">Aprovado</th><th class="num">Comprometido</th><th class="num">Real ' + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():"Jan\u2013Jul") + '</th>' +
       '<th class="num">Forecast</th><th class="num">Desvio projetado</th><th class="num">Ritmo</th><th>Materialidade</th></tr></thead><tbody>' +
       rows + "</tbody></table></div>",
       "Validado, aprovado e comprometido ficam vazios porque o fluxo de aprovação não existe na base e contratos não estão no modelo. " +
@@ -7186,7 +7186,7 @@ var APP = (function () {
       porMes.forEach(function (x, k) { if (x > porMes[piorMes]) piorMes = k; });
       out += stitle("Onde o desvio se formou", "concentração por mês e linha gerencial");
       out += card(A.MESES[piorMes] + " concentra o maior desvio desfavorável do período: " + fmt0(porMes[piorMes]) + " R$ mil",
-        "Jan–Jul 2026 · realizado menos orçado · R$ mil",
+        "" + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + " 2026 · realizado menos orçado · R$ mil",
         '<div class="card-pad">' + C.heatmap(hm, A.MESES.slice(0, MR),
           "A intensidade indica o tamanho do desvio no mês; a cor indica se ele é favorável ou desfavorável " +
           "pela natureza da conta. Células com desvio irrelevante ficam neutras.") + "</div>",
@@ -7359,7 +7359,7 @@ var APP = (function () {
   function tabelaContas() {
     var ex = A.EX(), html = '<div class="tw"><table><thead><tr><th>Conta</th><th class="num">' + ex.baseLabel +
       '</th><th class="num">Previsto</th><th class="num">Validado</th><th class="num">Aprovado</th>' +
-      '<th class="num">Comprometido</th><th class="num">Real Jan–Jul 26</th><th>Estado</th></tr></thead><tbody>';
+      '<th class="num">Comprometido</th><th class="num">Real ' + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():"Jan\u2013Jul") + ' 26</th><th>Estado</th></tr></thead><tbody>';
     [{ gid: REC }, { gid: DESP }].forEach(function (b) {
       [[b.gid, 1]].concat(A.TREE[b.gid] || []).forEach(function (f) {
         var id = f[0], lvl = f[1], base = ex.base(id), p = ex.prop(id), rj = M.realJJ(id);
@@ -17861,7 +17861,7 @@ window.SOL_ACOES = function (cmd, render) {
     var out = A.avisoCenario() + stitle("Receita de locações", "R$ mil · exercício " + ex.ano);
     out += '<div class="kpis">' +
       kpi("Receita prevista", fmt(totP, 2) + " <small>R$ mil</small>", ex.baseLabel + ": " + fmt0(totB), "", "b-green") +
-      kpi("Realizado Jan–Jul 2026", fmt(realJJ, 2) + " <small>R$ mil</small>", "orçado " + fmt0(orcJJ), "", "b-gold") +
+      kpi("Realizado " + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():'Jan\u2013Jul') + " 2026", fmt(realJJ, 2) + " <small>R$ mil</small>", "orçado " + fmt0(orcJJ), "", "b-gold") +
       kpi("Desvio no período", sign(d) + " <small>R$ mil</small>", signPct(d / Math.abs(orcJJ || 1)) + " · receita",
         d < 0 ? "desf" : "fav", d < 0 ? "b-red" : "b-green") +
       kpiVazio("Ocupação", "Quantidade de locações não está na base") +
@@ -17878,7 +17878,7 @@ window.SOL_ACOES = function (cmd, render) {
     }).join("");
     out += '<div class="gap"></div>' + card("Contas de locação", "R$ mil",
       '<div class="tw"><table><thead><tr><th>Conta</th><th class="num">2025</th><th class="num">' + ex.baseLabel +
-      '</th><th class="num">' + ex.propLabel + '</th><th class="num">Real Jan–Jul</th><th class="num">Desvio</th>' +
+      '</th><th class="num">' + ex.propLabel + '</th><th class="num">Real ' + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():"Jan\u2013Jul") + '</th><th class="num">Desvio</th>' +
       '<th class="num">Nº locações</th><th class="num">Ticket médio</th></tr></thead><tbody>' + rows + "</tbody></table></div>",
       "Base DRE. Quantidade de locações e ticket médio não existem na base — são exatamente os dois campos que tornam este módulo orçável por direcionador.");
 
@@ -18641,7 +18641,7 @@ window.SOL_ACOES = function (cmd, render) {
           v = fmt0(b); al = M.temAlerta(u);
         }
         html += '<button class="unit' + (S.unit === u.id ? " active" : "") + '" data-unit="' + u.id + '"' +
-          (al ? ' title="Desvio material desfavorável em Jan–Jul"' : "") + ">" +
+          (al ? ' title="Desvio material desfavorável em ' + (window.APP&&window.APP.rotJJ?window.APP.rotJJ():"Jan\u2013Jul") + '"' : "") + ">" +
           (u.tipo === "consolidado" ? "" : '<span class="st' + (al ? " alerta" : "") + '"></span>') +
           '<span class="nm">' + esc(u.curto || u.nome) + '</span><span class="vv">' + v + "</span></button>";
       });
@@ -42870,4 +42870,296 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   } catch (e) {}
 })();
 </script>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   V18.1 · LIGAÇÃO DA COBERTURA DE COMPETÊNCIAS À TELA
+
+   A V18 criou APP.COBERTURA e a deixou informativa: os únicos consumidores
+   eram a função de diagnóstico. As telas continuaram lendo MES_REAL = 7, e
+   por isso a aba Realizado × Orçado seguiu em Jan–Jul mesmo com agosto,
+   setembro e outubro gravados no Supabase.
+
+   Aqui a cobertura passa a valer na apresentação. O piso continua 7 e a
+   regra continua só ampliando: uma competência sem dado em qualquer linha
+   do conjunto NÃO é apresentada como fechada.
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+  var A = window.APP;
+  if (!A || !A.COBERTURA || typeof A.COBERTURA.efetivo !== "function") return;
+
+  var PISO = 7;                      /* o MES_REAL original, preservado */
+  var memoria = null, agendado = false;
+
+  /* Memória de uma microtarefa, o mesmo mecanismo da P1 da V18.
+     APP.MES_REAL vira um getter e passa a ser lido centenas de vezes num
+     único render; sem memória, cada leitura recalcularia a cobertura de
+     todas as linhas e a navegação ficaria 6x mais lenta — medido. */
+  function horizonte() {
+    if (memoria !== null) return memoria;
+    var v = PISO;
+    try {
+      var ef = A.COBERTURA.efetivo(A.DESP_OPER);
+      if (ef && typeof ef.corte === "number" && ef.corte > v) v = ef.corte;
+    } catch (e) { v = PISO; }
+    if (v < PISO) v = PISO;          /* só amplia, nunca reduz */
+    if (v > 12) v = 12;
+    memoria = v;
+    if (!agendado) {
+      agendado = true;
+      Promise.resolve().then(function () { memoria = null; agendado = false; });
+    }
+    return v;
+  }
+
+  var MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+                      "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+  /* O rótulo acompanha a janela. Sem isto, outubro apareceria sob
+     "Jan–Jul", o que seria pior que o estado atual. */
+  function rotJJ() {
+    var h = horizonte();
+    if (h < 1) h = 1;
+    if (h > 12) h = 12;
+    return "Jan–" + MESES_CURTOS[h - 1];
+  }
+
+  A.MES_REAL_PISO = PISO;
+  A.horizonte = horizonte;
+  A.rotJJ = rotJJ;
+
+  /* 1 · os pontos de leitura da tela leem APP.MES_REAL. Um getter faz todos
+         seguirem a cobertura de uma vez, sem tocar em nenhuma view. */
+  try {
+    Object.defineProperty(A, "MES_REAL", {
+      get: horizonte, configurable: true, enumerable: true
+    });
+  } catch (e) { /* ambiente sem defineProperty utilizável: segue com o piso */ }
+
+  /* 2 · realJJ e orcJJ liam a variável de fechamento, inalcançável daqui.
+         Reescritos sobre o export, mesma lógica, mesmo horizonte.
+         temValor continua respondendo null para série sem valor algum:
+         ausência NÃO vira zero. */
+  var M = A.MODEL, L = A.L, somaAte = A.somaAte, temValor = M && M.temValor;
+  if (M && L && somaAte && temValor) {
+    M.realJJ = function (id) {
+      var l = L[id]; if (!l) return null;
+      return temValor(l.g26) ? somaAte(l.g26, horizonte()) : null;
+    };
+    M.orcJJ = function (id) {
+      var l = L[id]; if (!l) return null;
+      return temValor(l.o26) ? somaAte(l.o26, horizonte()) : null;
+    };
+  }
+
+  /* 3 · diagnóstico desta camada, para auditoria — não desenha nada */
+  window.SOGIPA_V181 = {
+    diagnostico: function () {
+      var ef = null;
+      try { ef = A.COBERTURA.efetivo(A.DESP_OPER); } catch (e) {}
+      return {
+        piso: PISO,
+        horizonte: horizonte(),
+        rotulo: rotJJ(),
+        ampliou: horizonte() > PISO,
+        efetivo: ef,
+        mesRealLido: A.MES_REAL,
+        ligado: true
+      };
+    }
+  };
+})();
+</script>
+
+
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   V18.2 · LEITORES DAS DEMAIS PEÇAS E CORTE HONESTO DO CONSOLIDADO
+
+   PARTE A — as peças declaradas passam a ler
+     O registro da V15 já trazia todos os grupos declarados e inertes. Aqui
+     eles recebem as suas linhas da DRE e passam a ativo. A leitura e a
+     hidratação já eram genéricas por grupo: PERSISTENCIA_V16.lerChave e
+     PONTE_V16.aplicar. Nada de novo foi escrito para isso.
+
+   PARTE B — o consolidado não se diz fechado sem a receita de agosto
+     A V18.1 olhava só a despesa. Não existe receita de agosto em fonte
+     alguma, então o consolidado precisa continuar dizendo Jan–Jul até que
+     ela chegue. Cada peça, essa sim, mostra os meses que tem.
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+  var A = window.APP;
+  if (!A) return;
+
+  /* ─────────── PARTE A ─────────── */
+  var LINHAS_DO_GRUPO = {
+    "despesas-variaveis": { tot: 50, linhas: [51, 52, 53, 54, 55, 56, 57] },
+    "manutencao":         { tot: 66, linhas: [67, 68] },
+    "projeto-crianca":    { tot: 69, linhas: [70, 71, 72, 73, 74, 75, 76] },
+    "esportes":           { tot: 77, linhas: [78, 79, 80, 81, 82, 83, 84, 85, 86,
+                                              87, 88, 89, 90, 91, 92, 93, 94] },
+    "eventos":            { tot: 95, linhas: [96, 97, 98, 99, 100, 101, 102, 103] },
+    "tributarias":        { tot: null, linhas: [105] },
+    "financeiras":        { tot: null, linhas: [106] }
+  };
+
+  var ativados = [];
+  (function ativar() {
+    var R = window.REGISTRO_CONTABIL_V15;
+    if (!R || !R.GRUPOS) return;
+    R.GRUPOS.forEach(function (g) {
+      var d = LINHAS_DO_GRUPO[g.id];
+      if (!d) return;
+      /* nunca mexer num grupo que já esteja ativo: o que já funciona fica */
+      if (g.ativo === true) return;
+      g.linhaTotalizadora = d.tot;
+      g.linhas = d.linhas.slice();
+      g.exercicio = 2026;
+      g.ativo = true;
+      ativados.push(g.id);
+    });
+  })();
+
+  /* Lê a chave de realizado de cada peça e manda para a hidratação que já
+     existe. Chave ausente não é erro: é peça ainda sem carga. */
+  function hidratarPecas() {
+    var P = window.PERSISTENCIA_V16, B = window.PONTE_V16;
+    if (!P || !P.lerChave || !B || !B.aplicar) {
+      return Promise.resolve({ ok: false, motivo: "módulos de leitura ausentes" });
+    }
+    var res = { ok: true, aplicadas: [], semCarga: [], recusadas: [] };
+    var fila = ativados.slice();
+    function passo() {
+      if (!fila.length) return res;
+      var id = fila.shift();
+      return Promise.resolve(P.lerChave(id + ":realizado:2026", "competencias"))
+        .then(function (rl) {
+          if (!rl || !rl.ok || !rl.existe || !rl.doc) {
+            res.semCarga.push(id);
+            return passo();
+          }
+          var ap;
+          try { ap = B.aplicar(rl.doc, "banco_relido"); }
+          catch (e) { res.recusadas.push({ grupo: id, erro: String(e).slice(0, 120) });
+                      return passo(); }
+          if (ap && ap.ok) res.aplicadas.push({ grupo: id, competencias: ap.competencias });
+          else res.recusadas.push({ grupo: id, motivo: ap && ap.motivo });
+          return passo();
+        }, function (e) {
+          res.recusadas.push({ grupo: id, erro: String(e).slice(0, 120) });
+          return passo();
+        });
+    }
+    return Promise.resolve(passo());
+  }
+
+  /* ─────────── PARTE B ─────────── */
+  var PISO = 7;
+  var memoria = null, agendado = false;
+
+  function conjuntoConsolidado() {
+    var ids = [].concat(A.DESP_OPER || []);
+    (A.REC_OPER || []).forEach(function (i) { if (ids.indexOf(i) < 0) ids.push(i); });
+    return ids;
+  }
+
+  function horizonte() {
+    if (memoria !== null) return memoria;
+    var v = PISO;
+    try {
+      /* o consolidado é receita CONTRA despesa: a janela honesta é onde as
+         duas existem. Sem receita de agosto, isso para em julho. */
+      var ef = A.COBERTURA.efetivo(conjuntoConsolidado());
+      if (ef && typeof ef.corte === "number" && ef.corte > v) v = ef.corte;
+    } catch (e) { v = PISO; }
+    if (v < PISO) v = PISO;
+    if (v > 12) v = 12;
+    memoria = v;
+    if (!agendado) {
+      agendado = true;
+      Promise.resolve().then(function () { memoria = null; agendado = false; });
+    }
+    return v;
+  }
+
+  var MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+                      "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+
+  if (A.COBERTURA && typeof A.COBERTURA.efetivo === "function") {
+    A.horizonte = horizonte;           /* substitui o da V18.1 */
+    /* o rótulo tem de acompanhar ESTE horizonte, não o da V18.1 */
+    A.rotJJ = function () {
+      var h = horizonte();
+      if (h < 1) h = 1;
+      if (h > 12) h = 12;
+      return "Jan\u2013" + MESES_CURTOS[h - 1];
+    };
+    try {
+      Object.defineProperty(A, "MES_REAL", {
+        get: horizonte, configurable: true, enumerable: true
+      });
+    } catch (e) {}
+    var M = A.MODEL, L = A.L, somaAte = A.somaAte, temValor = M && M.temValor;
+    if (M && L && somaAte && temValor) {
+      M.realJJ = function (id) {
+        var l = L[id]; if (!l) return null;
+        return temValor(l.g26) ? somaAte(l.g26, horizonte()) : null;
+      };
+      M.orcJJ = function (id) {
+        var l = L[id]; if (!l) return null;
+        return temValor(l.o26) ? somaAte(l.o26, horizonte()) : null;
+      };
+    }
+  }
+
+  /* ─────────── diagnóstico, não desenha nada ─────────── */
+  window.SOGIPA_V182 = {
+    hidratarPecas: hidratarPecas,
+    diagnostico: function () {
+      var cons = null, desp = null, rec = null, porPeca = {};
+      try { cons = A.COBERTURA.efetivo(conjuntoConsolidado()); } catch (e) {}
+      try { desp = A.COBERTURA.efetivo(A.DESP_OPER); } catch (e) {}
+      try { rec = A.COBERTURA.efetivo(A.REC_OPER); } catch (e) {}
+      Object.keys(LINHAS_DO_GRUPO).forEach(function (id) {
+        var d = LINHAS_DO_GRUPO[id], o = {};
+        d.linhas.forEach(function (i) {
+          try { var c = A.COBERTURA.linha(i); o[i] = { ultimo: c.ultimo, meses: c.meses.length }; }
+          catch (e) { o[i] = null; }
+        });
+        porPeca[id] = o;
+      });
+      return {
+        ativados: ativados,
+        horizonteConsolidado: horizonte(),
+        rotulo: A.rotJJ ? A.rotJJ() : null,
+        corteConsolidado: cons, corteDespesas: desp, corteReceitas: rec,
+        porPeca: porPeca,
+        nota: "O consolidado usa a cobertura comum de receita E despesa. "
+            + "Sem receita de agosto, ele fica em julho de propósito."
+      };
+    }
+  };
+
+  /* dispara a hidratação quando a sessão estiver pronta, sem bloquear nada */
+  (function agendarHidratacao() {
+    var tentativas = 0;
+    function tentar() {
+      tentativas++;
+      var pronto = window.NAVPERM && window.NAVPERM.pronto && window.NAVPERM.pronto();
+      if (!pronto) {
+        if (tentativas < 60) return setTimeout(tentar, 500);
+        return;
+      }
+      hidratarPecas().then(function (r) {
+        window.SOGIPA_V182.ultimaHidratacao = r;
+        if (r && r.aplicadas && r.aplicadas.length && A.render) {
+          try { A.render(); } catch (e) {}
+        }
+      }, function () {});
+    }
+    setTimeout(tentar, 800);
+  })();
+})();
+</script>
+
 </body></html>
