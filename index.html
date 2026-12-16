@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V20 RECEITAS POR MODALIDADE E RESULTADO OPERACIONAL | V19.1 preservada | janela set-out, agosto sem receita fica N/D | mensalidades e COFINS fora | sem rateio -->
+<!-- SOGIPA 2027 | V21 | fechamento oficial de agosto e seis peças em leitura financeira | V20 preservada | abertura esportiva agosto pendente | sem rateio -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -6032,6 +6032,7 @@ var APP = (function () {
            em que etapa estão as peças. */
         { id: "dre", nome: "DRE Gerencial", t: "DRE Gerencial",
           s: "Resultado do exercício 2027, abastecido pelas peças do painel" },
+        { id: "pecas2026", nome: "Peças contábeis", t: "Peças contábeis", s: "Gestão financeira por peça" },
         { id: "cockpit", nome: "Andamento das Peças", t: "Andamento das Peças", s: "Onde estamos, o que foi aprovado e para onde os números levam o clube" },
         { id: "consolidado", nome: "Orçamento Consolidado", t: "Orçamento consolidado", s: "Do clube para a gerência, para o centro de custo e para a movimentação" },
         { id: "acompanhamento", nome: "Realizado × Orçado", t: "Realizado × Orçado", s: "Onde estão os desvios do exercício em curso" },
@@ -6528,7 +6529,7 @@ var APP = (function () {
       var dRec = t.recJJ - t.recJJo, dOpex = t.opexJJ - t.opexJJo;
       var opexAno = A.DESP_OPER.reduce(function (s, id) { return s + A.somaAte(L[id].base26, 12); }, 0);
       var exec = t.opexJJ / opexAno, ritmo = exec / M.ritmoAno;
-      var out = filtrosAcomp() + stitle("Execução até julho de 2026", "R$ mil") + '<div class="kpis">' +
+      var out = filtrosAcomp() + stitle("Execução "+(window.APP&&window.APP.rotJJ?window.APP.rotJJ():"Jan–Jul")+" de 2026", "R$ mil") + '<div class="kpis">' +
         kpi("Receita líquida", fmt(t.recJJ, 2) + " <small>R$ mil</small>",
           sign(dRec) + " vs orçado · " + signPct(dRec / Math.abs(t.recJJo)), dRec < 0 ? "desf" : "fav", "b-green") +
         kpi("Despesas operacionais", fmt(t.opexJJ, 2) + " <small>R$ mil</small>",
@@ -6580,7 +6581,7 @@ var APP = (function () {
           "DRE 2026, colunas AA e AB. A faixa considera a natureza: em despesa, acima do orçado é desfavorável; em receita, abaixo é desfavorável.");
       return out;
     }
-    var ls = M.unitLines(u), out2 = filtrosAcomp() + stitle("Execução até julho de 2026 — " + esc(u.nome), "R$ mil");
+    var ls = M.unitLines(u), out2 = filtrosAcomp() + stitle("Execução "+(window.APP&&window.APP.rotJJ?window.APP.rotJJ():"Jan–Jul")+" de 2026 — " + esc(u.nome), "R$ mil");
     ls.forEach(function (x, k) {
       var o = M.orcJJ(x.gid), r = M.realJJ(x.gid), d = r - o, fav = M.favoravel(x.natureza, d);
       var ano = A.somaAte(L[x.gid].base26, 12), ex2 = ano ? r / ano : 0, ritmo = ex2 / M.ritmoAno;
@@ -18507,6 +18508,8 @@ window.SOL_ACOES = function (cmd, render) {
     }
     function noArvore(no, chave, prof) {
       var filhos = no.filhos || [];
+      var vg21 = window.SOGIPA_V21 && window.SOGIPA_V21.authorized() && window.SOGIPA_V21.navKey(no.nome);
+      var link21 = vg21 ? item("arv", S.modulo==="visaogeral" && S.aba==="pecas2026" && S.v21Grupo===vg21, filhos.length?"Visão financeira":no.nome, IC_PECA, "", 'data-mod="visaogeral" data-v21-grupo="'+vg21+'"', filhos.length?prof+1:prof) : "";
       if (!filhos.length) {
         if (no.dest) {
           /* Peça sem autorização sai da árvore. Não entra desabilitada nem
@@ -18519,6 +18522,7 @@ window.SOL_ACOES = function (cmd, render) {
            orçamentária, e a de área alheia só aparece para quem lê o clube
            inteiro. */
         if (!NP.podeEstrutura()) return "";
+        if (link21) return link21;
         return '<div class="nav-folha n' + prof + '" title="Peça prevista na estrutura, ainda sem tela">' +
           esc(no.nome) + "</div>";
       }
@@ -18538,11 +18542,12 @@ window.SOL_ACOES = function (cmd, render) {
       }).join("");
       /* Grupo que perdeu todos os filhos por permissão sai junto: um grupo
          vazio continuaria denunciando a existência do bloco. */
+      if (link21) { dentro = link21 + dentro; vivos++; }
       if (!dentro) return "";
       /* Grupo sem nenhuma peça com tela entra em tom apagado: continua na
          árvore e abre normalmente, mas não compete com o que já opera. */
       var temTela = (function achou(x) {
-        if (x.dest) return true;
+        if (x.dest || (window.SOGIPA_V21 && window.SOGIPA_V21.authorized() && window.SOGIPA_V21.navKey(x.nome))) return true;
         return (x.filhos || []).some(achou);
       })(no);
       /* A contagem passa a ser dos filhos que sobraram, não dos declarados:
@@ -18581,7 +18586,7 @@ window.SOL_ACOES = function (cmd, render) {
     "churrasqueiras", "eventos", "economato"];
 
   function renderFiltros() {
-    if (SEM_CONTEXTO.indexOf(S.modulo) >= 0) {
+    if (SEM_CONTEXTO.indexOf(S.modulo) >= 0 || (S.modulo==="visaogeral" && S.aba==="pecas2026")) {
       document.getElementById("filterbar").innerHTML = "";
       return;
     }
@@ -18618,6 +18623,7 @@ window.SOL_ACOES = function (cmd, render) {
       return;
     }
     var vis = m.abas.filter(function (t) { return (!t.adm || S.modo === "admin") && !/^(premissas|confronto|confronto_pecas|fontes|fonte|rastreabilidade|pendencia|divergencias|origem|substituido)$/i.test(t.id) && !/^(premissas|confronto de (peças|fontes)|rastreabilidade dre|pendência de classificação|origem e divergências|estrutura substituída)$/i.test(t.nome); });
+    vis = vis.filter(function(t){return t.id !== "pecas2026" || (window.SOGIPA_V21 && window.SOGIPA_V21.authorized());});
     if (vis.length && !vis.filter(function (t) { return t.id === S.aba; }).length) S.aba = vis[0].id;
     el.innerHTML = vis.length < 2 ? "" :
       vis.map(function (t) {
@@ -18750,6 +18756,7 @@ window.SOL_ACOES = function (cmd, render) {
       renderNav(); renderRail(null); ajustaTopo();
       return;
     }
+    if (S.modulo === "visaogeral" && S.aba === "pecas2026" && !(window.SOGIPA_V21 && window.SOGIPA_V21.authorized())) S.aba = "dre";
     var m = V.modById(S.modulo), aba = m.abas.length ? V.abaById(m, S.aba) : null;
     if (aba && aba.id !== S.aba) S.aba = aba.id;
     /* O cabeçalho tem só o título do sistema. O contexto de onde se está
@@ -18777,12 +18784,13 @@ window.SOL_ACOES = function (cmd, render) {
        SUB-ABA embaixo. Sem frase descritiva variável e sem repetir o
        nome da área nas duas linhas. */
     var ctx = contextoPagina(m, aba);
+    if (m.id==="visaogeral" && S.aba==="pecas2026" && window.SOGIPA_V21) ctx={area:"Peças contábeis",sub:"Gestão financeira · valores em R$"};
     document.getElementById("pageT").textContent = ctx.area;
     document.getElementById("pageS").textContent = ctx.sub;
 
     var html = "";
     if (m.id === "visaogeral") {
-      html = S.aba === "dre" ? (window.DRE_VIEW ? window.DRE_VIEW.render() : "")
+      html = S.aba === "pecas2026" ? window.SOGIPA_V21.render() : S.aba === "dre" ? (window.DRE_VIEW ? window.DRE_VIEW.render() : "")
         : S.aba === "cockpit" ? V.vgCockpit()
         : S.aba === "intel" ? V.vgIntel()
           : S.aba === "acompanhamento" ? V.vgAcomp()
@@ -18851,6 +18859,7 @@ window.SOL_ACOES = function (cmd, render) {
         html = (typeof window.__SOGIPA_RH_FILA_V9 === "function" ? window.__SOGIPA_RH_FILA_V9() : '<section id="rh-fila-v9" style="padding:18px;margin-bottom:16px;border:1px solid #477bff;border-radius:12px">Fila do RH: iniciando consulta...</section>') + html;
       }
     }
+    if (window.SOGIPA_V21 && window.SOGIPA_V21.authorized() && m.id==="visaogeral" && (S.aba==="acompanhamento" || S.aba==="dre")) html=window.SOGIPA_V21.banner()+html;
     document.getElementById("main").innerHTML = html;
     renderNav(); renderFiltros(); renderSubtabs(m);
     renderRail(m.id === "admin" || m.id === "pessoal" || (m.id === "visaogeral" && S.aba === "consolidado")
@@ -18929,6 +18938,23 @@ window.SOL_ACOES = function (cmd, render) {
        em Venda de Serviços — não existe outra. */
     if (S.modulo === "churrasqueiras" && (t.closest("[data-mod]") || t.closest("[data-arvger]"))
       && window.CHURRASQUEIRAS_VIEW.pedirSaida("__fora__")) { render(); return; }
+    if (window.SOGIPA_V21 && window.SOGIPA_V21.authorized()) {
+      if ((n=t.closest("[data-v21-grupo]"))) {
+        var k21=n.getAttribute("data-v21-grupo");
+        if (!window.SOGIPA_V21.groups[k21]) return;
+        S.modulo="visaogeral"; S.aba="pecas2026"; S.v21Grupo=k21; S.v21Tab="visao"; S.v21Mes=9;
+        render(); window.scrollTo(0,0); return;
+      }
+      if ((n=t.closest("[data-v21-tab]"))) {
+        var t21=n.getAttribute("data-v21-tab"); if (!/^(visao|plan|real|hist)$/.test(t21)) return;
+        S.v21Tab=t21;render();return;
+      }
+      if ((n=t.closest("[data-v21-mes]"))) {
+        var m21=Number(n.getAttribute("data-v21-mes"));if([7,8,9].indexOf(m21)<0)return;
+        S.v21Mes=m21;render();return;
+      }
+      if (t.closest("[data-v21-reload]")) {window.SOGIPA_V21.reset();render();return;}
+    }
     if ((n = t.closest("[data-arvrub]"))) {
         /* O gerente entrou por uma conta da arvore. A tela responde pela
            rubrica, nao pela modalidade. */
@@ -26736,6 +26762,7 @@ if (typeof APP !== "undefined" && APP) {
          certa. */
       if (camadas) aplicadas++; else recusadas++;
     });
+    if (window.SOGIPA_V21) window.SOGIPA_V21.applyAugust(linhas, DBx);
     SBDATA.DRE_FONTE = nome;
     SBDATA.linhasDRE = aplicadas;
     SBDATA.semParDRE = semPar;
@@ -37377,6 +37404,11 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
            Escrever só onde a tabela não respondeu elimina, por
            construção, qualquer chance de esta camada alterar número
            de produção. */
+        if (idx === 7 && L(Number(id)) && L(Number(id)).v21Agosto) {
+          res.avisos.push("Agosto: fechamento oficial preservado; detalhe contábil mantido na peça.");
+          if (res.linhasDRE.indexOf(Number(id)) < 0) res.linhasDRE.push(Number(id));
+          tocou = true; return;
+        }
         var atual = gg[idx];
         var jaVeioDaBase = (atual !== null && atual !== undefined && isFinite(atual));
         if (jaVeioDaBase) {
@@ -37447,6 +37479,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     var antes = (EST.original && EST.original.dre[g.linhaTotalizadora]) || serie12(null);
     var m;
     for (m = 0; m < 12; m++) {
+      if (m===7 && L(g.linhaTotalizadora) && L(g.linhaTotalizadora).v21Agosto) continue;
       var soma = 0, algum = false;
       g.linhas.forEach(function (id) {
         var l = L(id);
@@ -40814,6 +40847,11 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
            trouxe, esta camada CONFERE em vez de escrever. Divergência
            é relatada e o valor da produção permanece, porque é ele
            que a DRE usa e foi ele que a Controladoria validou. */
+        if (idx === 7 && L(Number(id)) && L(Number(id)).v21Agosto) {
+          res.avisos.push("Agosto: fechamento oficial preservado; detalhe contábil mantido na peça.");
+          if (res.linhasDRE.indexOf(Number(id)) < 0) res.linhasDRE.push(Number(id));
+          tocou = true; return;
+        }
         var atual = gg[idx];
         var jaVeioDaBase = (atual !== null && atual !== undefined && isFinite(atual));
         if (jaVeioDaBase) {
@@ -40892,6 +40930,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     var antes = (E.original && E.original.dre[g.linhaTotalizadora]) || serie12(null);
     var m;
     for (m = 0; m < 12; m++) {
+      if (m===7 && L(g.linhaTotalizadora) && L(g.linhaTotalizadora).v21Agosto) continue;
       var soma = 0, responderam = 0;
       g.linhas.forEach(function (id) {
         var l = L(id);
@@ -43135,7 +43174,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
         corteConsolidado: cons, corteDespesas: desp, corteReceitas: rec,
         porPeca: porPeca,
         nota: "O consolidado usa a cobertura comum de receita E despesa. "
-            + "Sem receita de agosto, ele fica em julho de propósito."
+            + "O corte usa somente competências com cobertura comum de receitas e despesas."
       };
     }
   };
@@ -43916,7 +43955,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
       out += "</tbody></table></div>";
       if (kr.indexOf(7) < 0) {
         out += '<div class="pl-prem"><b>Agosto não aparece nas receitas.</b>' +
-          "<span>Não existe receita de agosto em nenhuma das fontes contábeis. " +
+          "<span>A receita de agosto ainda não está disponível nesta leitura. " +
           "Por isso o resultado operacional de 2026 não fecha até outubro.</span></div>";
       }
     }
@@ -44086,7 +44125,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
       "<span>Receita e custo da MESMA janela, atribuídos pelo centro de custo</span>" +
       "</div></div>";
     out += '<div class="pl-prem"><b>A janela é setembro e outubro, e só ela</b>' +
-      "<span>Agosto tem despesa mas <b>não tem receita em fonte alguma</b>, então " +
+      "<span>Agosto tem receita consolidada, mas <b>sem abertura de receita por modalidade</b>; a comparação detalhada " +
       "entraria só de um lado e falsearia o resultado. Fica de fora, e aparece como " +
       "N/D. A atribuição é LIDA do nome do centro de custo — <b>nenhum rateio " +
       "foi inventado</b>. Mensalidades sociais, mensalidades de dependentes e COFINS " +
@@ -44210,11 +44249,136 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
         receitasLidas: !!(DADOS && DADOS.rec),
         competenciasReceita: (DADOS && DADOS.rec && DADOS.rec.competencias)
           ? Object.keys(DADOS.rec.competencias) : null,
-        nota: "Agosto fica fora: tem despesa e nao tem receita em fonte alguma."
+        nota: "Agosto fica fora do resultado por modalidade: sem abertura de receita por centro de custo."
       };
     }
   };
 })();
 </script>
 
+<script id="sogipa-v21">
+/* V21 · Leitura financeira das peças + conciliação de agosto.
+ * Exclusivamente leitura. O banco conserva os lançamentos detalhados originais.
+ */
+(function () {
+  "use strict";
+  var A=window.APP, S=A.state, groups={
+    "despesas-variaveis":{nome:"Despesas Variáveis",total:50,ids:[51,52,53,54,55,56,57]},
+    "manutencao":{nome:"Conservação e Manutenção",total:66,ids:[67,68]},
+    "projeto-crianca":{nome:"Projeto Criança",total:69,ids:[70,71,72,73,74,75,76],receita:21},
+    "eventos":{nome:"Eventos",total:95,ids:[96,97,98,99,100,101,102,103],receita:32},
+    "tributarias":{nome:"Despesas Tributárias",total:105,ids:[105]},
+    "financeiras":{nome:"Despesas Financeiras",total:106,ids:[106]}
+  }, ordem=Object.keys(groups), tabs={visao:"Visão Geral",plan:"Planejamento 2027",real:"Realizado × Orçado 2026",hist:"Histórico"},
+     meses=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"], gruposDRE=[44,49,66,69,77,95,105,106,107,108],
+     cache={}, session=null, estadoAgosto="aguardando";
+  function esc(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+  function valid(v){return typeof v==="number"&&Number.isFinite(v)}
+  function reais(v){return valid(v)?v.toLocaleString("pt-BR",{style:"currency",currency:"BRL",minimumFractionDigits:2,maximumFractionDigits:2}):"N/D"}
+  function mil(v){return reais(valid(v)?v*1000:null)}
+  function val(id,cam,m){var l=A.L[id],a=l&&l[cam];return Array.isArray(a)&&valid(a[m])?a[m]:null}
+  function label(id){return (A.L[id]||{}).nome||"Rubrica "+id}
+  function authGlobal(){var n=window.NAVPERM; return !!(n&&n.pronto()&&n.podeVisaoGeral()&&n.podeEstrutura())}
+  function key(){return S.v21Grupo&&groups[S.v21Grupo]?S.v21Grupo:ordem[0]}
+  function tab(){return tabs[S.v21Tab]?S.v21Tab:"visao"}
+  function selectedMonth(){var m=Number(S.v21Mes);return Number.isInteger(m)&&m>=7&&m<=9?m:9}
+  function authToken(){var a=window.AUTH;return a&&a.user&&a.user.id||null}
+  function ensureSession(){var uid=authToken();if(uid!==session){session=uid;cache={}}return !!uid}
+  function read(g){
+    if(!authGlobal()||!ensureSession())return;
+    if(cache[g])return;
+    var uid=session, P=window.PERSISTENCIA_V16; if(!P||!P.lerChave)return;
+    cache[g]={state:"loading"};
+    Promise.resolve(P.lerChave(g+":realizado:2026","competencias")).then(function(r){
+      if(!authGlobal()||uid!==authToken())return;
+      cache[g]=r&&r.ok&&r.existe&&r.doc&&!r.aviso?{state:"ready",doc:r.doc}:{state:"missing"};
+      if(S.modulo==="visaogeral"&&S.aba==="pecas2026"&&key()===g&&A.render) A.render();
+    },function(){if(uid!==authToken())return;cache[g]={state:"missing"};if(authGlobal()&&S.modulo==="visaogeral"&&S.aba==="pecas2026"&&key()===g&&A.render) A.render()});
+  }
+  function meta(id){return A.L[id]&&A.L[id].v21Agosto||null}
+  function sum(a){var vs=a.filter(valid);return vs.length?vs.reduce(function(x,y){return x+y},0):null}
+  function box(title,sub,body){return '<section class="card" style="margin:14px 0"><div class="card-pad"><div class="pl-ctx"><div><h2>'+esc(title)+'</h2><span>'+esc(sub||"")+'</span></div></div>'+body+'</div></section>'}
+  function note(h,t){return '<div class="pl-prem"><b>'+esc(h)+'</b><span>'+esc(t)+'</span></div>'}
+  function table(headers,rows){return '<div class="tw"><table><thead><tr>'+headers.map(function(h,i){return '<th'+(i?' class="num"':'')+'>'+esc(h)+'</th>'}).join("")+'</tr></thead><tbody>'+rows.map(function(r){return '<tr'+(r[0]==="Total"?' class="grp"':'')+'>'+r.map(function(v,i){return '<td'+(i?' class="num"':'')+'>'+esc(v)+'</td>'}).join("")+'</tr>'}).join("")+'</tbody></table></div>'}
+  function banner(){
+    var m=meta(43);
+    if(!m)return note("Agosto — conciliação ainda não carregada","O fechamento oficial e a abertura contábil devem ser conferidos antes de considerar agosto definitivo.");
+    return note("Agosto: fechamento oficial · abertura parcial",
+      "Despesas oficiais "+mil(m.oficial_mil)+"; carga detalhada "+mil(m.detalhado_mil)+". Diferença "+mil(m.oficial_mil-m.detalhado_mil)+". A DRE usa o fechamento oficial; contas e centros de custo permanecem como importados.");
+  }
+  function reconciliation(){
+    if(!meta(43))return banner();
+    var rows=gruposDRE.map(function(id){var m=meta(id);return [label(id),mil(m.oficial_mil),mil(m.detalhado_mil),mil((m.oficial_mil||0)-(m.detalhado_mil||0))]});
+    var t=meta(43);rows.push(["Total",mil(t.oficial_mil),mil(t.detalhado_mil),mil(t.oficial_mil-t.detalhado_mil)]);
+    return box("Conciliação oficial de agosto de 2026","Fonte: DRE_AGOSTO2026.xlsx, conferida com a DRE de outubro",table(["Grupo","DRE oficial","Carga detalhada","Diferença"],rows)+
+      note("Sem rateios ou lançamentos fictícios","A diferença identifica o saldo que ainda precisa de comprovação por conta e centro de custo. Resultado líquido do relatório oficial: "+mil(meta(116).oficial_mil)+". Resultado com receita importada ao centavo: "+mil(meta(116).apresentacao_mil)+"."));
+  }
+  function overview(g){
+    var rows=[7,8,9].map(function(m){var r=val(g.total,"g26",m),o=val(g.total,"o26",m),d=valid(r)&&valid(o)?r-o:null;return [meses[m]+"/26",mil(o),mil(r),mil(d),valid(d)?(Math.abs(d)<0.000005?"Dentro do orçado":d>0?"Desfavorável":"Favorável"):"N/D"]});
+    var m=meta(g.total), out=table(["Competência","Orçado","Realizado","Desvio","Situação"],rows);
+    if(m)out+=note("Agosto: DRE oficial "+mil(m.oficial_mil),"Detalhado "+mil(m.detalhado_mil)+". Diferença "+mil((m.oficial_mil||0)-(m.detalhado_mil||0))+". Nenhum valor foi atribuído a conta ou centro sem documento.");
+    if(g.receita){
+      out+=box("Resultado da área — DRE 2026","Receitas e despesas operacionais diretas, sem rateio de custos compartilhados",table(["Mês","Receita","Despesa","Resultado direto"],[7,8,9].map(function(k){var r=val(g.receita,"g26",k),d=val(g.total,"g26",k);return [meses[k],mil(r),mil(d),mil(valid(r)&&valid(d)?r-d:null)]})));
+    }
+    return box(g.nome,"Competências agosto a outubro de 2026 · valores em reais",out);
+  }
+  function planning(g){
+    var D=window.DRE_CONSOLIDADA, INT=D.integracoes();
+    var ids=[g.total].concat(g.ids.filter(function(i){return i!==g.total}));
+    var rows=ids.map(function(id){var c=D.curvaLinha(id,"orcado2027",INT)||[], info=D.valorLinha(id,"orcado2027",INT); var a=meses.map(function(_,m){return mil(c[m])});return [label(id)].concat(a,[mil(info&&valid(info.valor)?info.valor:null),info&&info.fonte||"N/D"])});
+    return box("Planejamento 2027","Leitura da mesma fonte da DRE · edição permanece onde já existe matriz própria",table(["Rubrica"].concat(meses,["Total informado","Fonte"]),rows));
+  }
+  function history(g){
+    var r=meses.map(function(m,k){return [m,mil(val(g.total,"r25",k)),mil(k<10?val(g.total,"g26",k):null),mil(val(g.total,"o26",k))]});
+    return box("Histórico de competências","Valores de 2025 e 2026 da Base DRE, sem projeções ou meses futuros como realizado",table(["Mês","Realizado 2025","Realizado 2026","Orçado 2026"],r));
+  }
+  function realized(g,doc){
+    var month=selectedMonth(), comp="2026-"+String(month+1).padStart(2,"0"), n=doc&&doc.competencias&&doc.competencias[comp], rows=g.ids.map(function(id){
+      var o=val(id,"o26",month),r=val(id,"g26",month), det=n&&n.linhas&&n.linhas[String(id)], dif=valid(o)&&valid(r)?r-o:null;
+      return [label(id),mil(o),mil(r),reais(valid(det)?det:null),mil(dif),valid(dif)&&o!==0?(dif/Math.abs(o)*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":"N/D"]
+    });
+    if(g.ids.indexOf(g.total)<0){var oT=val(g.total,"o26",month),rT=val(g.total,"g26",month),dT=valid(oT)&&valid(rT)?rT-oT:null;rows.push(["Total",mil(oT),mil(rT),reais(n&&valid(n.total)?n.total:null),mil(dT),valid(dT)&&oT!==0?(dT/Math.abs(oT)*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%":"N/D"])}
+    var out='<div class="row" style="gap:6px;flex-wrap:wrap;margin:12px 0">'+[7,8,9].map(function(m){return '<button class="subtab'+(m===month?' active':'')+'" data-v21-mes="'+m+'">'+meses[m]+'/26</button>'}).join("")+'</div>'+table(["Rubrica","Orçado","Realizado DRE","Contábil detalhado","Desvio R$","Desvio %"],rows);
+    if(!n)return out+note("Abertura não disponível","Não há documento contábil autorizado para esta competência. N/D não significa zero.");
+    var c=n.contas||{}, centros=n.detalhe||{}, accountRows=Object.keys(c).sort(function(a,b){return Math.abs(c[b].valor||0)-Math.abs(c[a].valor||0)}).map(function(k){var t=c[k];return [String(t.conta||t.plano||k)+" · "+String(t.nome||""),String(t.linhaDRE||"—"),String(t.lancamentos==null?"—":t.lancamentos),reais(t.valor)]});
+    var centerRows=[];Object.keys(centros).forEach(function(cc){var items=centros[cc];var vs=items&&valid(items.total)&&items.linhas?Object.keys(items.linhas).filter(function(k){return g.ids.indexOf(Number(k))>=0}).map(function(k){return items.linhas[k]}):Object.keys(items||{}).filter(function(k){return c[k]&&g.ids.indexOf(Number(c[k].linhaDRE))>=0}).map(function(k){return items[k]});var t=sum(vs);if(t!==null)centerRows.push([items.centro||cc,t])});centerRows.sort(function(a,b){return Math.abs(b[1])-Math.abs(a[1])});
+    out+=box("Contas contábeis","Lançamentos originais de "+comp,accountRows.length?table(["Conta","Rubrica DRE","Lançamentos","Realizado"],accountRows):note("Sem abertura por conta","Total preservado; detalhe não informado."));
+    out+=box("Centros de custo","Atribuição contábil original, sem rateio",centerRows.length?table(["Centro de custo","Realizado"],centerRows.map(function(r){return[r[0],reais(r[1])]})):note("Sem abertura por centro de custo","Nenhum centro foi inventado."));
+    return out;
+  }
+  function render(){
+    if(!authGlobal())return note("Acesso restrito","Esta visão detalhada exige permissão global de leitura.");
+    var g=groups[key()], t=tab();ensureSession();if(t==="real")read(key());
+    var out='<div class="pl-ctx"><div><h2>Gestão financeira das peças</h2><span>Realizado 2026 · planejamento 2027 · leitura contábil</span></div></div><div class="row" style="flex-wrap:wrap;gap:7px;margin:14px 0">'+ordem.map(function(k){return '<button class="subtab'+(k===key()?' active':'')+'" data-v21-grupo="'+k+'">'+esc(groups[k].nome)+'</button>'}).join("")+'</div>'+
+      '<div class="row" style="flex-wrap:wrap;gap:7px;margin:10px 0">'+Object.keys(tabs).map(function(k){return '<button class="subtab'+(k===t?' active':'')+'" data-v21-tab="'+k+'">'+tabs[k]+'</button>'}).join("")+'</div>';
+    var rec=cache[key()], doc=rec&&rec.state==="ready"?rec.doc:null;
+    if(t==="visao")out+=overview(g);
+    else if(t==="plan")out+=planning(g);
+    else if(t==="hist")out+=history(g);
+    else out+=box("Realizado × Orçado 2026","Rubricas e abertura por competência",realized(g,doc)+(rec&&rec.state==="loading"?note("Carregando abertura","A consulta ao Supabase está em andamento."):rec&&rec.state==="missing"?'<button class="btn" data-v21-reload="1">Tentar ler abertura novamente</button>':""));
+    return out+reconciliation();
+  }
+  // Recebe a mesma resposta autorizada da tabela DRE, sem rede adicional.
+  // Somente o mês 8 é apresentado segundo a DRE oficial; as demais camadas
+  // e os documentos de contas/centros permanecem intocados.
+  function applyAugust(linhas,DB){
+    var ids=Array.from({length:66},function(_,i){return i+43}).concat([110,116]), map={};
+    linhas.forEach(function(r){var m=r&&r.dados&&r.dados.conciliacao_agosto_2026;if(m&&m.competencia==="2026-08")map[Number(r.referencia)]=m});
+    var all=ids.every(function(i){var m=map[i];return m&&DB.linhas[i]&&Array.isArray(DB.linhas[i].g26)&&(m.apresentacao_mil===null||valid(m.apresentacao_mil))});
+    if(!all){ids.forEach(function(i){if(DB.linhas[i])delete DB.linhas[i].v21Agosto});estadoAgosto="incompleto";return false}
+    var total=gruposDRE.reduce(function(s,i){return s+(map[i].oficial_mil||0)},0);
+    if(Math.abs(total-map[43].oficial_mil)>0.000005){estadoAgosto="divergente";return false}
+    ids.forEach(function(i){var l=DB.linhas[i];l.v21Agosto=map[i];l.g26=l.g26.slice();l.g26[7]=map[i].apresentacao_mil});
+    // Recalcula os resultados com receita em precisão disponível, sem
+    // alterar a fonte dos recebimentos de índices.
+    var rec=DB.linhas[41]&&DB.linhas[41].g26[7]; if(valid(rec)){
+      [110,116].forEach(function(i){DB.linhas[i].g26[7]=Math.round((rec-total)*100000)/100000});
+    }
+    estadoAgosto="oficial";return true;
+  }
+  var navNames={"DESPESAS VARIAVEIS DE OPERAÇÃO":"despesas-variaveis","CONSERVAÇÃO/MANUTENÇÃO":"manutencao","DESPESA DO PROJETO CRIANÇA":"projeto-crianca","DESPESA DE EVENTOS":"eventos","DESPESAS TRIBUTÁRIAS":"tributarias","DESPESAS FINANCEIRAS":"financeiras"};
+  window.SOGIPA_V21={groups:groups,authorized:authGlobal,render:render,banner:banner,reconciliation:reconciliation,applyAugust:applyAugust,navKey:function(n){return navNames[n]||null},reset:function(){delete cache[key()]},diagnostico:function(){return{agosto:estadoAgosto,grupos:ordem.slice(),abertura:Object.keys(cache).map(function(k){return [k,cache[k].state]})}}};
+})();
+
+</script>
 </body></html>
