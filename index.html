@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V22.6.3 DISSIDIO E REAJUSTES - PAINEL RH E IMPACTO CONCILIADO | base 5eee9b1fca7061f673536b50d586711f | subaba no RH com permissao propria pode_dissidio | simulacao nao grava | aprovacao pela RPC, validada no servidor | historico e notificacao a Controladoria -->
+<!-- SOGIPA 2027 | V22.6 DISSIDIO E REAJUSTES | base 5eee9b1fca7061f673536b50d586711f | subaba no RH com permissao propria pode_dissidio | simulacao nao grava | aprovacao pela RPC, validada no servidor | historico e notificacao a Controladoria -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -2105,60 +2105,6 @@ tr.hoverable:hover>td{background:rgba(61,123,255,.06);}
   .cx-filtros { flex-direction:column; align-items:stretch; }
   .cx-filtros input, .cx-filtros select { width:100%; }
 }
-</style>
-<style id="dsv7-style">
-/* V22.6.3 — layout isolado da tela de dissídio */
-.dsv7{display:grid;gap:18px;min-width:0;line-height:1.5;color:var(--text)}
-.dsv7 .ds-card{background:var(--card);border:1px solid var(--border);border-radius:12px;min-width:0;overflow:hidden}
-.dsv7 .ds-head{padding:17px 21px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.dsv7 .ds-head h3{margin:0;font-size:15px;font-weight:800}
-.dsv7 .ds-body{padding:20px 21px;min-width:0}
-.dsv7 .ds-muted{color:var(--muted);font-size:12px;line-height:1.55}
-.dsv7 .ds-pill{border-radius:30px;padding:5px 11px;font-size:11px;font-weight:800;background:rgba(98,152,255,.12);color:var(--muted);border:1px solid var(--border)}
-.dsv7 .ds-pill.ok{background:rgba(46,196,124,.13);color:var(--green)}
-.dsv7 .ds-pill.pending{background:rgba(255,211,42,.10);color:var(--yellow)}
-.dsv7 .ds-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
-.dsv7 .ds-kpi{min-width:0;padding:17px;border:1px solid var(--border);border-radius:9px;background:rgba(0,0,0,.10);border-top:3px solid var(--blue)}
-.dsv7 .ds-kpi small{display:block;color:var(--muted);font-weight:750;font-size:11px;text-transform:uppercase;letter-spacing:.55px}
-.dsv7 .ds-kpi strong{display:block;font-size:clamp(17px,1.5vw,26px);font-weight:850;line-height:1.25;margin:7px 0 3px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.dsv7 .ds-kpi .ds-muted{font-size:11px}
-.dsv7 .ds-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
-.dsv7 .ds-field{display:flex;flex-direction:column;gap:7px;min-width:0}
-.dsv7 .ds-field.wide{grid-column:1/-1}
-.dsv7 .ds-field label{font-size:12px;color:var(--muted);font-weight:750;letter-spacing:.15px}
-.dsv7 .ds-field input,.dsv7 .ds-field select,.dsv7 .ds-field textarea{font:inherit;font-size:14px;box-sizing:border-box;width:100%;min-width:0;min-height:43px;padding:10px 13px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);color-scheme:dark}
-.dsv7 .ds-field textarea{min-height:85px;resize:vertical}
-.dsv7 .ds-field input::placeholder,.dsv7 .ds-field textarea::placeholder{color:var(--muted);opacity:.75}
-.dsv7 .ds-field input:focus,.dsv7 .ds-field textarea:focus,.dsv7 .ds-field select:focus{outline:2px solid var(--blue);outline-offset:1px}
-.dsv7 .ds-actions{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-top:1px solid var(--border);margin-top:20px;padding-top:17px}
-.dsv7 .ds-buttons{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
-.dsv7 .ds-buttons .btn{min-height:40px;padding:10px 14px;white-space:normal;line-height:1.3}
-.dsv7 button:disabled{opacity:.45;cursor:not-allowed;filter:none}
-.dsv7 .ds-note{display:flex;align-items:flex-start;gap:10px;border-left:3px solid var(--blue);background:rgba(82,124,255,.07);border-radius:7px;padding:12px 15px;font-size:12px;line-height:1.6}
-.dsv7 .ds-note.warn{border-left-color:var(--yellow);background:rgba(255,211,42,.06)}
-.dsv7 .ds-note.good{border-left-color:var(--green);background:rgba(46,196,124,.07)}
-.dsv7 .ds-twrap{overflow-x:auto;max-width:100%;border:1px solid var(--border);border-radius:8px}
-.dsv7 .ds-twrap table{width:100%;border-collapse:collapse;min-width:620px;table-layout:auto}
-.dsv7 .ds-twrap th,.dsv7 .ds-twrap td{padding:11px 13px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top;white-space:normal}
-.dsv7 .ds-twrap th{background:rgba(0,0,0,.12);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
-.dsv7 .ds-twrap td{font-size:12px;overflow-wrap:anywhere}
-.dsv7 .ds-twrap tr:last-child td{border-bottom:0}
-.dsv7 .ds-twrap .ds-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.dsv7 .ds-twrap .ds-total td{font-weight:800;background:rgba(82,124,255,.06)}
-.dsv7 .ds-separator{margin:18px 0 12px;font-weight:800;font-size:13px}
-.dsv7 .ds-chart{display:grid;grid-template-columns:repeat(12,minmax(33px,1fr));gap:6px;align-items:end;min-width:480px}
-.dsv7 .ds-chart-scroll{overflow-x:auto;padding:7px 1px 9px}
-.dsv7 .ds-bar-cell{text-align:center;color:var(--muted);font-size:10px;min-width:0}
-.dsv7 .ds-bar-track{height:100px;position:relative;background:rgba(255,255,255,.035);border-radius:5px;display:flex;align-items:end;justify-content:center;gap:3px;margin-bottom:7px;padding:0 3px}
-.dsv7 .ds-bar{width:37%;min-width:4px;background:var(--muted);opacity:.55;border-radius:3px 3px 0 0}
-.dsv7 .ds-bar.new{background:var(--blue);opacity:1}
-.dsv7 .ds-chart-legend{display:flex;flex-wrap:wrap;gap:15px;color:var(--muted);font-size:11px}
-.dsv7 .ds-chart-legend i{width:9px;height:9px;display:inline-block;margin-right:5px;background:var(--muted);border-radius:2px}
-.dsv7 .ds-chart-legend i.new{background:var(--blue)}
-.dsv7 details.ds-card summary{font-weight:800;cursor:pointer;padding:17px 21px;font-size:14px}
-.dsv7 details.ds-card[open] summary{border-bottom:1px solid var(--border)}
-@media(max-width:760px){.dsv7 .ds-form{grid-template-columns:1fr}.dsv7 .ds-head,.dsv7 .ds-body{padding:15px}.dsv7 .ds-actions{align-items:stretch}.dsv7 .ds-buttons{width:100%}.dsv7 .ds-buttons .btn{flex:1 1 150px}}
-
 </style>
 </head>
 <body>
@@ -9714,17 +9660,12 @@ var APP = (function () {
     var abs = abasDe(g);
     return abs.some(function (x) { return x.id === id; }) ? id : abs[0].id;
   }
-  function dissidioNaAreaRH(g) {
-    return !!(g && ehApoio(g) && g.nome === "RH"
-      && window.SOGIPA_V226 && window.SOGIPA_V226.permissoes().veSubaba);
-  }
   function abasDe(g) {
     if (g && g.executiva) return ABAS_GG;
     var extras = abasExtras(g);
     /* Apoio fica com as três abas operacionais. Manutenção conserva a sua
        subárea de Despesas Fixas, que é peça de despesa, não de pessoal. */
-    if (ehApoio(g)) return ABAS_APOIO.concat(g && (g.nome === "RH" || Number(g.id) === 6) ? [{id:"excluidos",nome:"Funcionários excluídos"}] : [], extras,
-      dissidioNaAreaRH(g) ? [{id:"dissidio",nome:"Dissídio e Reajustes"}] : []);
+    if (ehApoio(g)) return ABAS_APOIO.concat(g && (g.nome === "RH" || Number(g.id) === 6) ? [{id:"excluidos",nome:"Funcionários excluídos"}] : [], extras);
     if (!extras.length) return ABAS;
     /* Entra logo após a Visão da Área, antes do planejamento da gerência. */
     return [ABAS[0]].concat(extras, ABAS.slice(1));
@@ -11001,9 +10942,6 @@ var APP = (function () {
   function render() {
     var g = S.pGer && S.pGer !== "consolidado" ? PP.gerById(S.pGer) : null;
     if (!g) return consolidado();
-    if (S.pAba === "dissidio" && !S.pCC && dissidioNaAreaRH(g)) {
-      return window.SOGIPA_V226.render();
-    }
     if (g.semMatriz) return semMatriz(g);
     if (S.pCC) return detalheCC(g);
     var det = { quadro: quadro, ccs: ccs, movs: movs, turnover: turnover,
@@ -16254,6 +16192,7 @@ window.SOL_ACOES = function (cmd, render) {
     { id: "estrutura", nome: "Gerências e CCs" },
     { id: "rubricas", nome: "Rubricas" },
 
+    { id: "dissidio", nome: "Dissídio" },
     { id: "eventos", nome: "Catálogo de Eventos" },
     { id: "controles", nome: "Controles" }
   ];
@@ -16261,7 +16200,7 @@ window.SOL_ACOES = function (cmd, render) {
   function render() {
     var f = {
       importacoes: admImportacoes, estrutura: admEstrutura, rubricas: admRubricas,
-      premissas: admPremissas, eventos: admEventos, controles: admControles
+      premissas: admPremissas, dissidio: admDissidio, eventos: admEventos, controles: admControles
     };
     return '<div class="alert" style="margin-bottom:20px;border-left-color:var(--purple);background:rgba(168,85,247,.07)">' +
       "<span>🔐</span><div><b>Modo administração.</b> Esta área pertence a Planejamento e Controladoria. " +
@@ -16568,21 +16507,10 @@ window.SOL_ACOES = function (cmd, render) {
           });
         return true;
       }
-      alert("Dissídio indisponível. Recarregue o painel."); return true;
+      PP.definirDissidio({ percentual: pct0 ? pct0 / 100 : null, competencia: comp, status: st, observacao: obs });
+      render2(); return true;
     }
-    if (k[0] === "dissidio-limpar") {
-      if (!window.SOGIPA_V226 || !window.SOGIPA_V226.remover) {
-        alert("Dissídio indisponível. Recarregue o painel."); return true;
-      }
-      var justificativa = prompt("Informe a justificativa da remoção da premissa de dissídio:");
-      if (justificativa === null) return true;
-      if (justificativa.trim().length < 5) { alert("Informe a justificativa da remoção."); return true; }
-      window.SOGIPA_V226.remover(justificativa).then(function(r) {
-        if (!r.ok) alert(r.motivo || "Não foi possível remover.");
-        render2();
-      });
-      return true;
-    }
+    if (k[0] === "dissidio-limpar") { PP.definirDissidio({}); render2(); return true; }
     var g = PP.gerById(k[1]);
     if (!g) return true;
     if (k[0] === "sem-movs") { g.semMovs = true; render2(); return true; }
@@ -17456,7 +17384,6 @@ window.SOL_ACOES = function (cmd, render) {
   function renderSubtabs(m) {
     var el = document.getElementById("subtabs");
     if (m.id === "admin") {
-      if (S.admAba === "dissidio") S.admAba = "importacoes";
       el.innerHTML = window.ADMIN.ADM_ABAS.map(function (t) {
         return '<button class="subtab' + (S.admAba === t.id ? " active" : "") + '" data-adm="' + t.id + '">' + t.nome + "</button>";
       }).join("");
@@ -43958,7 +43885,6 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   var ERRO = null;
   var carregando = false;
   var EXERCICIO = 2027;
-  var LIDO=false, RASCUNHO=null, BUSY=false, NOTA_HIST=false, NOTA_NOT=false;
 
   function sb() { try { return window.SB; } catch (e) { return null; } }
 
@@ -43987,7 +43913,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
      simula, aprova e remove. A RPC também o aceita, de modo que a tela e o
      servidor dizem a mesma coisa. */
   function podeDissidio() {
-    return sessaoOk() && (perfil().pode_dissidio === true || ehAdmin());
+    return perfil().pode_dissidio === true || ehAdmin();
   }
   /* A Controladoria entra por chave PROPRIA. Usar acesso_dre_consolidada
      aqui incluiria gestores com permissoes amplas que, por decisao de
@@ -43999,9 +43925,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     catch (e) { return false; }
   }
   function podeVerSubaba() {
-    return !!(window.SOGIPA_BASES && window.SOGIPA_BASES.situacaoDaSessao
-      && window.SOGIPA_BASES.situacaoDaSessao().ok
-      && (podeDissidio() || ehControladoria() || ehAdmin()));
+    return podeDissidio() || ehControladoria() || ehAdmin();
   }
 
   function esc(s) {
@@ -44035,37 +43959,50 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
      A premissa é legível por qualquer perfil ativo: sem ela, a peça do
      gestor não refletiria o reajuste. Histórico e notificação ficam
      restritos pela própria RLS. */
-  function sessaoOk(){try{return !!(window.SOGIPA_BASES&&window.SOGIPA_BASES.situacaoDaSessao().ok);}catch(e){return false;}}
-  function uid(){return sessaoOk()&&window.AUTH&&((window.AUTH.session&&window.AUTH.session.user&&window.AUTH.session.user.id)||(window.AUTH.user&&window.AUTH.user.id))||null;}
-  function carregar(forcar) {
-    var id=uid();
-    if(!id)return Promise.resolve(false);
-    if(carregando)return forcar?carregando.then(function(){return carregar(false);}):carregando;
-    var SB=sb();
-    if(!SB||!SB.from){ERRO="comunicacao";return Promise.resolve(false);}
-    var pode=podeDissidio(), recebe=pode||ehControladoria();
-    function consulta(nome,limite){
-      try{var q=SB.from(nome).select("*");if(limite)q=q.order("id",{ascending:false}).limit(limite);return Promise.resolve(q).catch(function(e){return {error:e};});}
-      catch(e){return Promise.resolve({error:e});}
-    }
-    var antes=JSON.stringify([PREMISSA,HISTORICO,NOTIFICACOES,ERRO,LIDO,NOTA_HIST,NOTA_NOT]);
-    carregando=Promise.all([consulta(pode?"rh_dissidio_premissa":"rh_dissidio_vigente"),pode?consulta("rh_dissidio_historico",40):Promise.resolve({data:[]}),recebe?consulta("rh_dissidio_notificacao",10):Promise.resolve({data:[]})]).then(function(rr){
-      if(uid()!==id)return false;
-      var erro=rr[0]&&rr[0].error;
-      if(erro||!rr[0]||!Array.isArray(rr[0].data)){ERRO="comunicacao";if(erro)amigavelDe(erro,"dissidio","ler");}
-      else{
-        ERRO=null;LIDO=true;var nova=rr[0].data.find(function(l){return Number(l.exercicio)===EXERCICIO;})||null;
-        PREMISSA=nova?Object.assign({},nova,{status:nova.status||"confirmado"}):null;
+  function carregar() {
+    if (carregando) return Promise.resolve();
+    var SB = sb();
+    if (!SB || !SB.from) { ERRO = "comunicacao"; return Promise.resolve(); }
+    carregando = true;
+    /* Ponto 3 e 4: quem não é RH nem administração lê a VISTA
+       rh_dissidio_vigente — só percentual, competência e data de
+       aprovação, e só do que foi confirmado. Rascunho, justificativa
+       interna e histórico do RH não passam por aqui. */
+    var fonte = podeDissidio() ? "rh_dissidio_premissa"
+                               : "rh_dissidio_vigente";
+    return Promise.all([
+      Promise.resolve(SB.from(fonte).select("*")).then(
+        function (r) { return r; }, function (e) { return { error: e }; }),
+      Promise.resolve(SB.from("rh_dissidio_historico").select("*")
+        .order("id", { ascending: false }).limit(40)).then(
+        function (r) { return r; }, function (e) { return { error: e }; }),
+      Promise.resolve(SB.from("rh_dissidio_notificacao").select("*")
+        .order("id", { ascending: false }).limit(10)).then(
+        function (r) { return r; }, function (e) { return { error: e }; })
+    ]).then(function (rr) {
+      carregando = false;
+      if (rr[0] && rr[0].error) {
+        ERRO = seg("codigoDe") ? window.SOGIPA_SEG.codigoDe(rr[0].error)
+                               : "erro_interno";
+        amigavelDe(rr[0].error, "dissidio", "ler");
+      } else {
+        ERRO = null;
+        var linhas = (rr[0] && rr[0].data) || [];
+        PREMISSA = null;
+        linhas.forEach(function (l) {
+          if (Number(l.exercicio) === EXERCICIO) {
+            /* A vista só devolve confirmadas e não traz o campo status. */
+            if (l.status === undefined) { l.status = "confirmado"; }
+            PREMISSA = l;
+          }
+        });
         aplicarNoMotor();
       }
-      NOTA_HIST=!!(pode&&(!rr[1]||rr[1].error||!Array.isArray(rr[1].data)));
-      NOTA_NOT=!!(recebe&&(!rr[2]||rr[2].error||!Array.isArray(rr[2].data)));
-      HISTORICO=NOTA_HIST?null:rr[1].data;
-      NOTIFICACOES=NOTA_NOT?null:rr[2].data;
-      if(antes!==JSON.stringify([PREMISSA,HISTORICO,NOTIFICACOES,ERRO,LIDO,NOTA_HIST,NOTA_NOT]))repintar();
-      return !ERRO;
-    }).catch(function(){if(uid()===id){ERRO="comunicacao";repintar();}return false;}).then(function(ok){carregando=false;return ok;});
-    return carregando;
+      HISTORICO = (rr[1] && !rr[1].error) ? (rr[1].data || []) : null;
+      NOTIFICACOES = (rr[2] && !rr[2].error) ? (rr[2].data || []) : null;
+      try { if (window.APP && window.APP.render) window.APP.render(); }
+      catch (e) {}
+    });
   }
 
   /* ── o motor recebe a premissa GRAVADA ──────────────────────────────
@@ -44095,198 +44032,378 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
      Guarda-se o estado do motor, aplica-se a hipótese, mede-se, e o
      estado é devolvido exatamente como estava. */
   function simular(pct, comp) {
-    var P=PP(), D=window.DERIVACAO_V152;
-    if(!podeDissidio()||!cobertura().ok||!P||!P.DISSIDIO||!P.definirDissidio||!D||!D.derivar||
-        !validoNumero(pct)||pct<0||pct>1||!Number.isInteger(comp)||comp<1||comp>12)return null;
-    var antes=Object.assign({},P.DISSIDIO), base=null, hip=null, falha=false;
-    function medir(){
-      var t=P.totaisSogipa(), c=P.curvaSogipa().slice(), d=D.derivar();
-      return {anual:t.base,projetado:t.projetado,curva:c,linhas:d.linhas,composicao:d.componentes,
-        ok:!!d.ok&&validoNumero(t.base)&&validoNumero(t.projetado)&&c.length===12&&c.every(validoNumero)&&[45,46,47,48].every(function(i){return validoNumero(d.linhas[i]);})&&Math.abs(d.soma-t.projetado)<.01};
+    var P = PP();
+    if (!P || !P.definirDissidio || !P.DISSIDIO) return null;
+    var antes = { percentual: P.DISSIDIO.percentual,
+                  competencia: P.DISSIDIO.competencia,
+                  status: P.DISSIDIO.status,
+                  observacao: P.DISSIDIO.observacao };
+    /* Ponto 8: o impacto é medido em REAIS, pelos totalizadores do próprio
+       motor — totaisSogipa() e curvaSogipa() —, não por fatores. O fator
+       fica junto só como leitura auxiliar. */
+    function medir() {
+      var o = { anual: null, mensal: null, salario: null, encargos: null,
+                rubricas: null, provisoes: null, pessoas: null,
+                curva: null, fatores: [] };
+      try {
+        if (P.totaisSogipa) {
+          var t = P.totaisSogipa() || {};
+          o.anual = t.base; o.mensal = t.mensal; o.salario = t.salario;
+          o.encargos = t.encargos; o.rubricas = t.rubricas;
+          o.provisoes = t.provisoes; o.pessoas = t.pessoas;
+        }
+      } catch (e) {}
+      try {
+        if (P.curvaSogipa) {
+          var c = P.curvaSogipa() || [];
+          o.curva = c.slice();
+          if (o.anual === null || o.anual === undefined) {
+            o.anual = c.reduce(function (x, y) { return x + (y || 0); }, 0);
+          }
+        }
+      } catch (e) {}
+      for (var m = 1; m <= 12; m++) {
+        try { o.fatores.push(P.fatorDissidio(m)); }
+        catch (e) { o.fatores.push(null); }
+      }
+      return o;
     }
-    try{
-      base=medir();
-      P.definirDissidio({percentual:pct,competencia:comp,status:"previsto",observacao:"(simulação)"});
-      hip=medir();
-    }catch(e){falha=true;}finally{P.definirDissidio(antes);}
-    var restaurado=Object.keys(antes).every(function(k){return P.DISSIDIO[k]===antes[k];});
-    var conciliado=!falha&&base&&hip&&base.ok&&hip.ok&&Math.abs((hip.projetado-base.projetado)-(hip.curva.reduce(function(a,b){return a+b;},0)-base.curva.reduce(function(a,b){return a+b;},0)))<.02;
-    return {base:base,hipotese:hip,restaurado:restaurado,conciliado:!!conciliado,percentual:pct,competencia:comp};
+    var base = medir();
+    P.definirDissidio({ percentual: pct, competencia: comp,
+                        status: "previsto", observacao: "(simulação)" });
+    var hip = medir();
+    P.definirDissidio(antes);          /* devolve o motor ao que era */
+    var conferido = (P.DISSIDIO.percentual === antes.percentual
+                  && P.DISSIDIO.competencia === antes.competencia);
+    return { base: base, hipotese: hip, restaurado: conferido,
+             percentual: pct, competencia: comp };
   }
 
-  function impactoAnual(pct,comp){
-    var s=simular(pct,comp);
-    return s&&s.restaurado&&s.conciliado?Math.round((s.hipotese.projetado-s.base.projetado)*100)/100:null;
+  /* ── aprovação: a permissão é conferida NO SERVIDOR ─────────────────
+     O cliente não decide nada. Se a RPC recusar, nada acontece. */
+  /* O impacto em reais é apurado pelo motor — só ele conhece a folha — e
+     comunicado ao servidor junto da aprovação, para que a Controladoria
+     receba a cifra e não apenas o percentual. A cifra que vale no orçamento
+     continua sendo a que o motor calcula a partir do percentual. */
+  function impactoAnual(pct, comp) {
+    try {
+      var s = simular(pct, comp);
+      if (!s || !s.restaurado) return null;
+      var b = s.base.anual, x = s.hipotese.anual;
+      if (b === null || b === undefined || x === null || x === undefined) {
+        return null;
+      }
+      return Math.round((x - b) * 100) / 100;
+    } catch (e) { return null; }
   }
 
-  function validar(pct,comp,just,status){
-    if(!podeDissidio()||!sessaoOk())return "Operação não autorizada nesta sessão.";
-    if(!LIDO||ERRO)return "Atualize a premissa antes de registrar alterações.";
-    if(!validoNumero(pct)||pct<0||pct>1||!Number.isInteger(comp)||comp<1||comp>12)return "Informe um percentual de 0 a 100% e uma competência válida.";
-    if(status!=="previsto"&&status!=="confirmado")return "Situação inválida.";
-    if(typeof just!=="string"||just.trim().length<5)return "A justificativa é obrigatória (mínimo de 5 caracteres).";
-    if(status==="previsto"&&PREMISSA&&PREMISSA.status==="confirmado")return "Um previsto não pode substituir uma premissa aprovada.";
-    return null;
-  }
-  function remover(just){
-    if(!podeDissidio()||!sessaoOk()||!LIDO||ERRO||typeof just!=="string"||just.trim().length<5)return Promise.resolve({ok:false,motivo:"Remoção não autorizada ou justificativa inválida."});
-    var SB=sb(),id=uid();
-    if(!SB||!SB.rpc)return Promise.resolve({ok:false,motivo:"Não foi possível remover."});
-    return Promise.resolve(SB.rpc("rh_dissidio_remover",{p_exercicio:EXERCICIO,p_justificativa:just})).then(function(r){
-      if(!r||r.error)return {ok:false,motivo:amigavelDe(r&&r.error,"dissidio","remover","Não foi possível remover.")};
-      if(uid()!==id)return {ok:false,motivo:"Sessão encerrada."};
-      SIMULACAO=null;RASCUNHO=null;
-      return carregar(true).then(function(ok){return {ok:true,sincronizado:ok&&!PREMISSA};});
-    }).catch(function(e){return {ok:false,motivo:amigavelDe(e,"dissidio","remover","Não foi possível remover.")};});
-  }
-  function aprovar(pct,comp,status,just,ref){
-    var erro=validar(pct,comp,just,status);
-    if(erro)return Promise.resolve({ok:false,motivo:erro});
-    var impact=status==="confirmado"?impactoAnual(pct,comp):null;
-    if(status==="confirmado"&&impact===null)return Promise.resolve({ok:false,motivo:"A aprovação exige a conciliação do impacto com o motor financeiro e a folha completa."});
-    var SB=sb(),id=uid();
-    if(!SB||!SB.rpc)return Promise.resolve({ok:false,motivo:"Não foi possível gravar."});
-    return Promise.resolve(SB.rpc("rh_dissidio_aprovar",{p_exercicio:EXERCICIO,p_percentual:pct,p_competencia:comp,p_status:status,p_justificativa:just,p_referencia:ref||null,p_impacto_anual:impact})).then(function(r){
-      if(!r||r.error)return {ok:false,motivo:amigavelDe(r&&r.error,"dissidio","aprovar","Não foi possível gravar.")};
-      if(uid()!==id)return {ok:false,motivo:"Sessão encerrada."};
-      if(seg("registrar"))window.SOGIPA_SEG.registrar("dissidio","pessoal",status==="confirmado"?"aprovado":"cadastrado");
-      SIMULACAO=null;RASCUNHO=null;
-      return carregar(true).then(function(ok){return {ok:true,sincronizado:!!(ok&&PREMISSA&&PREMISSA.status===status&&Math.abs(Number(PREMISSA.percentual)-pct)<.000001&&Number(PREMISSA.competencia)===comp)};});
-    }).catch(function(e){return {ok:false,motivo:amigavelDe(e,"dissidio","aprovar","Não foi possível gravar.")};});
+  function aprovar(pct, comp, status, justificativa, referencia) {
+    var SB = sb();
+    if (!SB || !SB.rpc) {
+      return Promise.resolve({ ok: false, motivo: "comunicacao" });
+    }
+    return Promise.resolve(SB.rpc("rh_dissidio_aprovar", {
+      p_exercicio: EXERCICIO,
+      p_percentual: pct,
+      p_competencia: comp,
+      p_status: status,
+      p_justificativa: justificativa,
+      p_referencia: referencia || null,
+      p_impacto_anual: (status === "confirmado")
+        ? impactoAnual(pct, comp) : null
+    })).then(function (r) {
+      if (r && r.error) {
+        return { ok: false, motivo: amigavelDe(r.error, "dissidio",
+          "aprovar", "Não foi possível aprovar.") };
+      }
+      if (seg("registrar")) {
+        window.SOGIPA_SEG.registrar("dissidio", "pessoal",
+          status === "confirmado" ? "aprovado" : "cadastrado");
+      }
+      return carregar().then(function () { return { ok: true }; });
+    }, function (e) {
+      return { ok: false, motivo: amigavelDe(e, "dissidio", "aprovar",
+        "Não foi possível aprovar.") };
+    });
   }
 
   /* ── a tela ─────────────────────────────────────────────────────────── */
-  function tituloMes(n) { var m=MES[Number(n)-1]; return m ? m.charAt(0).toUpperCase()+m.slice(1) : "—"; }
-  function kpi(t,v,d){return '<div class="ds-kpi"><small>'+esc(t)+'</small><strong>'+esc(v)+'</strong><div class="ds-muted">'+esc(d||'')+'</div></div>';}
-  function card(t,body,badge){return '<section class="ds-card"><div class="ds-head"><h3>'+esc(t)+'</h3>'+(badge||'')+'</div><div class="ds-body">'+body+'</div></section>';}
-  function nota(t,cl){return '<div class="ds-note '+(cl||'')+'">'+esc(t)+'</div>';}
-  function validoNumero(n){return typeof n==="number"&&Number.isFinite(n);}
-  function delta(a,b){return validoNumero(a)&&validoNumero(b)?b-a:null;}
-  function dsReais(n){return validoNumero(n)?reais(n):"N/D";}
-  function dsDelta(n){return validoNumero(n)?(n>0?"+":"")+reais(n):"N/D";}
-  function cobertura(){
-    var P=PP(), D=window.SBDATA;
-    if(!D||D.estado!=="pronto"||!P||!P.totaisSogipa) return {ok:false,texto:"Aguardando a carga do quadro de pessoal autorizado."};
-    if(D.origemDados!=="pa_2027_rh_minha_equipe") return {ok:false,texto:"A sessão não recebeu a folha institucional completa. A aprovação exige a visão global do RH."};
-    if(!D.principais||D.integrados<D.principais||(D.naoAlocados||[]).length) return {ok:false,texto:"Há matrículas sem integração. Confirme a carga completa antes de aprovar."};
-    return {ok:true,texto:D.integrados+" matrículas integradas na folha autorizada do RH."};
-  }
-  function formulario(){
-    if(RASCUNHO) return RASCUNHO;
-    return {pct:PREMISSA?(Number(PREMISSA.percentual)*100).toLocaleString("pt-BR",{maximumFractionDigits:3}):"",
-      comp:PREMISSA?String(PREMISSA.competencia):"",ref:PREMISSA?PREMISSA.referencia||"":"",just:""};
-  }
-  function renderSimulacao(s){
-    if(!s) return "";
-    if(!s.restaurado||!s.conciliado) return card("Simulação",nota("Não foi possível conciliar todos os valores com o motor financeiro. Nenhum número foi gravado; a aprovação permanece bloqueada até a conferência.","warn"));
-    var b=s.base,x=s.hipotese,imp=delta(b.projetado,x.projetado);
-    var h=nota("Simulação de "+pctTxt(s.percentual)+" a partir de "+tituloMes(s.competencia)+"/"+EXERCICIO+". Nenhuma alteração foi gravada.","good");
-    h+='<div class="ds-grid" style="margin-top:14px">'+kpi("Projeção anual vigente",dsReais(b.projetado),"Inclui as movimentações já previstas")+kpi("Projeção anual simulada",dsReais(x.projetado),"Após aplicação do reajuste")+kpi("Impacto adicional no ano",dsDelta(imp),"Diferença frente à premissa vigente")+'</div>';
-    var max=Math.max.apply(null,b.curva.concat(x.curva).map(function(v){return Math.abs(v);}).concat([1]));
-    if(b.curva.concat(x.curva).every(function(v){return v>=0;})){
-      h+='<div class="ds-separator">Custo mensal projetado</div><div class="ds-chart-legend"><span><i></i>Vigente</span><span><i class="new"></i>Simulado</span></div><div class="ds-chart-scroll"><div class="ds-chart">';
-      for(var i=0;i<12;i++){h+='<div class="ds-bar-cell" title="'+esc(tituloMes(i+1)+": "+reais(b.curva[i])+" → "+reais(x.curva[i]))+'"><div class="ds-bar-track"><span class="ds-bar" style="height:'+Math.max(0,b.curva[i]/max*100).toFixed(2)+'%"></span><span class="ds-bar new" style="height:'+Math.max(0,x.curva[i]/max*100).toFixed(2)+'%"></span></div>'+tituloMes(i+1).slice(0,3)+'</div>';}
-      h+='</div></div>';
-    }
-    h+='<div class="ds-separator">Composição anual · efeito nas rubricas de pessoal</div><div class="ds-twrap"><table><thead><tr><th>Componente</th><th class="ds-num">Vigente</th><th class="ds-num">Simulado</th><th class="ds-num">Variação</th></tr></thead><tbody>';
-    [["Salários e adicionais",45],["Encargos e provisões",46],["Rescisões contratuais",47],["Outros gastos com pessoal",48]].forEach(function(row){var y=b.linhas[row[1]],z=x.linhas[row[1]];h+='<tr><td>'+row[0]+'</td><td class="ds-num">'+dsReais(y)+'</td><td class="ds-num">'+dsReais(z)+'</td><td class="ds-num">'+dsDelta(delta(y,z))+'</td></tr>';});
-    h+='<tr class="ds-total"><td>Total pessoal de apoio</td><td class="ds-num">'+dsReais(b.projetado)+'</td><td class="ds-num">'+dsReais(x.projetado)+'</td><td class="ds-num">'+dsDelta(imp)+'</td></tr></tbody></table></div>';
-    h+='<details style="margin-top:16px"><summary style="cursor:pointer;font-weight:750">Detalhamento mensal em reais</summary><div class="ds-twrap" style="margin-top:10px"><table><thead><tr><th>Competência</th><th class="ds-num">Vigente</th><th class="ds-num">Simulado</th><th class="ds-num">Variação</th></tr></thead><tbody>';
-    for(var j=0;j<12;j++){h+='<tr><td>'+tituloMes(j+1)+'</td><td class="ds-num">'+dsReais(b.curva[j])+'</td><td class="ds-num">'+dsReais(x.curva[j])+'</td><td class="ds-num">'+dsDelta(delta(b.curva[j],x.curva[j]))+'</td></tr>';}
-    h+='</tbody></table></div><p class="ds-muted" style="margin-top:8px">Curva mensal do motor de pessoal, com movimentações; rescisões de turnover entram na projeção anual em separado.</p></details>';
-    return '<div id="dsv7Simulacao">'+card("Impacto da simulação",h,'<span class="ds-pill">Não gravado</span>')+'</div>';
-  }
   function render() {
-    if (!podeVerSubaba()) return '<div class="alert">Esta subaba é restrita ao RH, à Controladoria e à administração.</div>';
-    if(!LIDO&&!ERRO){carregar();return '<div class="dsv7">'+nota("Consultando a premissa de dissídio…")+'</div>';}
-    var pode=podeDissidio(), p=PREMISSA, h='<div class="dsv7">';
-    var confirmado=p&&p.status==="confirmado", previsto=p&&p.status==="previsto";
-    if(ERRO) h+=nota("Não foi possível atualizar a premissa. Atualize a página antes de registrar alterações.","warn");
-    var status=confirmado?"Aprovado":previsto?"Previsto · sem efeito no orçamento":"Não cadastrado";
-    var body='<div class="ds-grid">'+kpi("Percentual "+(previsto?"previsto":"aprovado"),p?pctTxt(p.percentual):"—",confirmado?"Aplicado ao orçamento 2027":previsto?"Aguardando aprovação":"Nenhuma premissa registrada")+kpi("Competência inicial",p?tituloMes(p.competencia)+"/"+EXERCICIO:"—","A partir do mês informado")+kpi("Impacto na aprovação",confirmado?dsReais(p.impacto_anual===null||p.impacto_anual===undefined?null:Number(p.impacto_anual)):"—","Variação anual comunicada à Controladoria")+kpi("Aprovado em",confirmado?dataHora(p.aprovado_em):"—","Registro oficial")+'</div>';
-    if(p&&p.observacao&&pode)body+='<div class="ds-muted" style="margin-top:13px">Justificativa: '+esc(p.observacao)+'</div>';
-    h+=card("Premissa vigente · "+EXERCICIO,body,'<span class="ds-pill '+(confirmado?'ok':previsto?'pending':'')+'">'+esc(status)+'</span>');
-    if(pode){
-      var f=formulario(), cov=cobertura(), disabled=BUSY||!!ERRO, d=disabled?' disabled':'';
-      body=nota(cov.texto,cov.ok?"good":"warn")+'<div class="ds-form" style="margin-top:18px"><div class="ds-field"><label for="dsv6Pct">Percentual de reajuste (%)</label><input id="dsv6Pct" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 5,50" value="'+esc(f.pct)+'"'+d+'><span class="ds-muted">Informe o percentual aprovado, de 0 a 100%.</span></div>';
-      body+='<div class="ds-field"><label for="dsv6Comp">Competência inicial</label><select id="dsv6Comp"'+d+'><option value="">Selecione o mês</option>'+MES.map(function(_,i){return '<option value="'+(i+1)+'"'+(Number(f.comp)===i+1?' selected':'')+'>'+tituloMes(i+1)+'</option>';}).join('')+'</select><span class="ds-muted">Os meses anteriores permanecem inalterados.</span></div>';
-      body+='<div class="ds-field wide"><label for="dsv6Ref">Referência (opcional)</label><input id="dsv6Ref" type="text" placeholder="Convenção coletiva, ata ou documento de referência" value="'+esc(f.ref)+'"'+d+'></div>';
-      body+='<div class="ds-field wide"><label for="dsv6Just">Justificativa (obrigatória para gravar ou aprovar)</label><textarea id="dsv6Just" placeholder="Informe o fundamento do reajuste"'+d+'>'+esc(f.just)+'</textarea></div></div>';
-      body+='<div class="ds-actions"><span class="ds-muted" style="flex:1 1 210px">Simular não grava. Previsto não altera o orçamento. A aprovação é que efetiva e comunica a Controladoria.</span><div class="ds-buttons">'+
-        '<button type="button" class="btn" data-dsv6="simular"'+(disabled||!cov.ok?' disabled':'')+'>Simular impacto</button>'+
-        '<button type="button" class="btn" data-dsv6="previsto"'+(disabled||confirmado?' disabled':'')+'>Gravar como previsto</button>'+
-        '<button type="button" class="btn pri" data-dsv6="confirmar"'+(disabled||!cov.ok?' disabled':'')+'>'+(BUSY?'Processando…':'Aprovar dissídio')+'</button>'+
-        (p?'<button type="button" class="btn" data-dsv6="remover"'+d+'>Remover premissa</button>':'')+'</div></div>';
-      h+=card("Cadastrar, simular e aprovar",body);
-      h+=renderSimulacao(SIMULACAO);
-    }else h+=nota("Somente leitura. A Controladoria recebe a comunicação do percentual, da competência e do impacto financeiro. Cadastro e aprovação são exclusivos do RH e da administração.");
-    if((pode||ehControladoria())&&NOTIFICACOES&&NOTIFICACOES.length){
-      body='<div class="ds-twrap"><table><thead><tr><th>Data</th><th>Comunicação</th></tr></thead><tbody>';
-      NOTIFICACOES.forEach(function(n){body+='<tr><td>'+esc(dataHora(n.criado_em))+'</td><td>'+esc(n.mensagem)+'</td></tr>';});body+='</tbody></table></div>';h+=card("Comunicações à Controladoria",body);
-    }else if((pode||ehControladoria())&&NOTA_NOT)h+=card("Comunicações à Controladoria",nota("Não foi possível consultar as comunicações.","warn"));
-    else if(ehControladoria()&&LIDO)h+=card("Comunicações à Controladoria",nota("Nenhuma comunicação registrada."));
-    if(pode){
-      body=NOTA_HIST?nota("Não foi possível consultar o histórico.","warn"):"";
-      if(HISTORICO&&HISTORICO.length){
-        body+='<div class="ds-twrap"><table><thead><tr><th>Quando</th><th>Ação</th><th>Percentual</th><th>Competência</th><th>Situação</th><th>Justificativa</th><th>Usuário</th></tr></thead><tbody>';
-        HISTORICO.forEach(function(x){body+='<tr><td>'+esc(dataHora(x.criado_em))+'</td><td>'+esc(x.acao)+'</td><td>'+esc(pctTxt(x.percentual))+'</td><td>'+esc(tituloMes(x.competencia))+'</td><td>'+esc(x.status||"—")+'</td><td>'+esc(x.justificativa||"—")+'</td><td>'+esc(x.usuario_id?String(x.usuario_id).slice(0,8)+"…":"—")+'</td></tr>';});body+='</tbody></table></div>';
-      }else if(!NOTA_HIST)body+=nota("Nenhuma alteração registrada.");
-      h+='<details class="ds-card"'+(HISTORICO&&HISTORICO.length?'':' open')+'><summary>Histórico de alterações'+(HISTORICO?' ('+HISTORICO.length+')':'')+'</summary><div class="ds-body">'+body+'</div></details>';
+    if (!podeVerSubaba()) {
+      return '<div class="alert">Esta subaba é restrita ao RH, à '
+        + "Controladoria e à administração.</div>";
     }
-    h+=nota("A aprovação repercute no custo de pessoal, encargos, provisões, curva mensal, planejamento, projeções e DRE. A base importada, o realizado de 2026 e benefícios não são reajustados diretamente.");
-    return h+'</div>';
-  }
+    if (PREMISSA === null && HISTORICO === null && !ERRO) {
+      carregar();
+      return '<div class="alert">Consultando a premissa de dissídio…</div>';
+    }
+    var pode = podeDissidio();
+    var h = "";
 
-  function lerCampos(){
-    function v(id){var e=document.getElementById(id);return e?e.value:"";}
-    var raw={pct:v("dsv6Pct"),comp:v("dsv6Comp"),ref:v("dsv6Ref"),just:v("dsv6Just")};
-    var t=raw.pct.trim(),pct=/^\d{1,3}(?:[,.]\d{1,3})?$/.test(t)?Number(t.replace(",","."))/100:null;
-    RASCUNHO=raw;
-    return {pct:pct,comp:parseInt(raw.comp,10)||null,ref:raw.ref,just:raw.just};
-  }
-  function repintar(){try{if(window.APP&&window.APP.render)window.APP.render();}catch(e){}}
-  function acao(qual){
-    if(!podeDissidio()||!sessaoOk()){alert("Esta operação é exclusiva do RH e da administração.");return;}
-    if(BUSY||ERRO||!LIDO)return;
-    var c=lerCampos();
-    if(qual==="simular"){
-      if(!validoNumero(c.pct)||c.pct<0||c.pct>1||!c.comp){alert("Informe um percentual de 0 a 100% e uma competência válida.");return;}
-      SIMULACAO=simular(c.pct,c.comp);
-      if(!SIMULACAO){alert("A folha completa ainda não está disponível para simulação.");return;}
-      repintar();return;
+    if (ERRO) {
+      h += '<div class="alert" style="border-left-color:var(--amber)">'
+        + "<b>Não foi possível ler a premissa.</b> "
+        + esc(seg("frase") ? window.SOGIPA_SEG.frase(ERRO)
+              : "Tente novamente.")
+        + " Nada foi calculado nem estimado.</div>";
     }
-    if(qual!=="confirmar"&&qual!=="previsto"&&qual!=="remover")return;
-    var status=qual==="confirmar"?"confirmado":"previsto";
-    if(qual==="remover"){
-      if(!c.just||c.just.trim().length<5){alert("Informe a justificativa da remoção.");return;}
-      if(!confirm("Remover a premissa vigente? O orçamento retornará à base sem este reajuste."))return;
-    }else{
-      var erro=validar(c.pct,c.comp,c.just,status);if(erro){alert(erro);return;}
-      if(status==="confirmado"){
-        SIMULACAO=simular(c.pct,c.comp);
-        if(!SIMULACAO||!SIMULACAO.restaurado||!SIMULACAO.conciliado){repintar();alert("Não foi possível conciliar o impacto. Nada foi gravado.");return;}
-        var imp=delta(SIMULACAO.base.projetado,SIMULACAO.hipotese.projetado);
-        if(!confirm("Aprovar "+pctTxt(c.pct)+" a partir de "+tituloMes(c.comp)+"/"+EXERCICIO+"?\n\nVariação anual: "+dsDelta(imp)+".\nA aprovação registra a premissa, recalcula o orçamento e comunica a Controladoria.")){repintar();return;}
+
+    h += '<div class="alert" style="margin-bottom:16px"><span>⚙️</span><div>'
+      + "<b>Uma única regra, aplicada por um único motor.</b> O percentual "
+      + "aprovado reajusta os componentes salariais elegíveis a partir da "
+      + "competência indicada e propaga sozinho para custo mensal, base de "
+      + "encargos, encargos, provisões de 13º e de 1/3 de férias, curva "
+      + "mensal, planejamento, projeções, Consolidado e DRE. "
+      + "<b>A matriz importada não é reescrita</b>: guarda-se a base "
+      + "original e o cálculo faz base mais premissa — por isso não há "
+      + "reajuste em duplicidade, e o realizado de 2026 não é tocado."
+      + "</div></div>";
+
+    /* ── premissa vigente ── */
+    h += '<div class="card"><div class="card-head"><h3>Premissa vigente · '
+      + EXERCICIO + "</h3></div><div class=\"card-body\">";
+    if (!PREMISSA) {
+      h += "<p>Nenhuma premissa gravada para " + EXERCICIO + ". "
+        + "<b>Ausência de premissa não é reajuste zero</b>: significa que "
+        + "nenhum dissídio foi cadastrado, e as matrizes seguem com a base "
+        + "original.</p>";
+    } else {
+      h += '<div class="kpis">'
+        + '<div class="kpi"><div class="label">Percentual</div>'
+        + '<div class="value">' + pctTxt(PREMISSA.percentual)
+        + '</div><div class="delta">'
+        + (PREMISSA.status === "confirmado" ? "aprovado" : "previsto")
+        + "</div></div>"
+        + '<div class="kpi"><div class="label">A partir de</div>'
+        + '<div class="value">' + esc(MES[PREMISSA.competencia - 1] || "N/D")
+        + "/" + EXERCICIO + '</div><div class="delta">'
+        + "antes disso o fator é 1 — nada muda</div></div>"
+        + (PREMISSA.impacto_anual !== null
+           && PREMISSA.impacto_anual !== undefined
+           ? '<div class="kpi"><div class="label">Impacto no custo anual'
+             + '</div><div class="value">'
+             + reais(Number(PREMISSA.impacto_anual))
+             + '</div><div class="delta">apurado pelo motor na aprovação'
+             + "</div></div>"
+           : "")
+        + '<div class="kpi"><div class="label">Aprovado em</div>'
+        + '<div class="value" style="font-size:18px">'
+        + esc(PREMISSA.aprovado_em ? dataHora(PREMISSA.aprovado_em) : "—")
+        + '</div><div class="delta">registro do banco</div></div>'
+        + "</div>";
+      if (PREMISSA.observacao) {
+        h += '<div class="pl-prem"><b>Justificativa.</b><span>'
+          + esc(PREMISSA.observacao) + "</span></div>";
       }
     }
-    BUSY=true;repintar();
-    var tarefa=qual==="remover"?remover(c.just):aprovar(c.pct,c.comp,status,c.just,c.ref);
-    tarefa.then(function(r){
-      if(!r.ok)alert(r.motivo||"Não foi possível gravar.");
-      else if(!r.sincronizado)alert("A operação foi registrada, mas não foi possível confirmar a leitura atualizada. Recarregue a página antes de repetir.");
-      else alert(qual==="remover"?"Premissa removida.":status==="confirmado"?"Dissídio aprovado e premissa atualizada.":"Previsto registrado sem alterar o orçamento.");
-    }).catch(function(){alert("Não foi possível concluir a operação. Atualize a página antes de repetir.");}).then(function(){BUSY=false;repintar();});
-  }
-  document.addEventListener("input",function(ev){
-    if(!podeVerSubaba()||!ev.target||!/^dsv6(Pct|Comp|Ref|Just)$/.test(ev.target.id||""))return;
-    var anterior=SIMULACAO,c=lerCampos();
-    if(anterior&&(c.pct!==anterior.percentual||c.comp!==anterior.competencia)){
-      SIMULACAO=null;var e=document.getElementById("dsv7Simulacao");if(e)e.hidden=true;
+    h += "</div></div>";
+
+    /* ── cadastro e simulação: só para quem tem a permissão ── */
+    if (pode) {
+      var pv = PREMISSA ? (Number(PREMISSA.percentual) * 100).toFixed(2)
+                            .replace(".", ",") : "";
+      var cv = PREMISSA ? Number(PREMISSA.competencia) : 1;
+      h += '<div class="card"><div class="card-head">'
+        + "<h3>Cadastrar, simular e aprovar</h3></div>"
+        + '<div class="card-body">'
+        + '<div class="form-row"><label>Percentual (%)</label>'
+        + '<input id="dsv6Pct" type="text" inputmode="decimal" class="money"'
+        + ' placeholder="0,00" value="' + pv + '"></div>'
+        + '<div class="form-row"><label>A partir da competência</label>'
+        + '<select id="dsv6Comp">'
+        + MES.map(function (m, i) {
+            return '<option value="' + (i + 1) + '"'
+              + (cv === (i + 1) ? " selected" : "") + ">"
+              + m.charAt(0).toUpperCase() + m.slice(1) + "</option>";
+          }).join("")
+        + "</select></div>"
+        + '<div class="form-row"><label>Referência</label>'
+        + '<input id="dsv6Ref" type="text"'
+        + ' placeholder="convenção coletiva, ata, referência interna"'
+        + ' value="' + esc(PREMISSA ? (PREMISSA.referencia || "") : "")
+        + '"></div>'
+        + '<div class="form-row"><label>Justificativa'
+        + " <small>(obrigatória)</small></label>"
+        + '<input id="dsv6Just" type="text"'
+        + ' placeholder="por que este percentual, e com que base"></div>'
+        + '<div class="foot">'
+        + '<button class="btn" data-dsv6="simular">Simular impacto</button>'
+        + '<button class="btn" data-dsv6="previsto">Gravar como previsto'
+        + "</button>"
+        + '<button class="btn pri" data-dsv6="confirmar">Aprovar dissídio'
+        + "</button>"
+        + (PREMISSA ? '<button class="btn" data-dsv6="remover">'
+                      + "Remover premissa</button>" : "")
+        + "</div></div></div>";
+    } else {
+      h += '<div class="pl-prem"><b>Somente leitura.</b><span>'
+        + "O percentual é cadastrado e aprovado pelo RH. "
+        + (ehControladoria()
+           ? "Como Controladoria, você recebe a comunicação do percentual "
+             + "aprovado, da competência inicial e do impacto financeiro. "
+             + "O cadastro, a edição e a aprovação são do RH."
+           : "Você supervisiona e audita. O cadastro, a edição e a "
+             + "aprovação do percentual são do RH.")
+        + "</span></div>";
     }
-  });
-  document.addEventListener("change",function(ev){
-    if(ev.target&&ev.target.id==="dsv6Comp"&&podeVerSubaba()){var anterior=SIMULACAO,c=lerCampos();if(anterior&&c.comp!==anterior.competencia){SIMULACAO=null;var e=document.getElementById("dsv7Simulacao");if(e)e.hidden=true;}}
-  });
+
+    /* ── simulação em curso ── */
+    if (SIMULACAO) {
+      h += '<div class="card"><div class="card-head"><h3>Simulação · '
+        + pctTxt(SIMULACAO.percentual) + " a partir de "
+        + esc(MES[SIMULACAO.competencia - 1] || "?")
+        + '</h3></div><div class="card-body">'
+        + '<div class="alert" style="border-left-color:var(--amber)">'
+        + "<b>Isto é uma simulação.</b> Nada foi gravado e o orçamento "
+        + "oficial não foi alterado. O motor foi devolvido ao estado "
+        + "anterior" + (SIMULACAO.restaurado ? " — conferido." : ", mas a "
+        + "conferência falhou: recarregue a tela antes de confiar nos "
+        + "números.") + "</div>";
+      h += '<div class="pl-tw"><table><thead><tr><th>Mês</th>'
+        + "<th>Fator hoje</th><th>Fator simulado</th></tr></thead><tbody>";
+      for (var m = 0; m < 12; m++) {
+        var f0 = SIMULACAO.base.fatores[m];
+        var f1 = SIMULACAO.hipotese.fatores[m];
+        h += "<tr><td>" + MES[m] + '</td><td class="num">'
+          + (f0 === null ? "N/D" : f0.toLocaleString("pt-BR",
+              { minimumFractionDigits: 4 }))
+          + '</td><td class="num">'
+          + (f1 === null ? "N/D" : f1.toLocaleString("pt-BR",
+              { minimumFractionDigits: 4 }))
+          + "</td></tr>";
+      }
+      h += "</tbody></table></div>";
+      ["total", "encargos", "provisoes"].forEach(function (k) {
+        var b = SIMULACAO.base[k], x = SIMULACAO.hipotese[k];
+        if (b === null && x === null) return;
+        h += '<div class="pl-prem"><b>' + k + ".</b><span>hoje "
+          + reais(b) + " · simulado " + reais(x)
+          + (b !== null && x !== null ? " · diferença " + reais(x - b) : "")
+          + "</span></div>";
+      });
+      h += "</div></div>";
+    }
+
+    /* ── notificações à Controladoria ── */
+    if (NOTIFICACOES && NOTIFICACOES.length) {
+      h += '<div class="card"><div class="card-head">'
+        + "<h3>Comunicações à Controladoria</h3></div>"
+        + '<div class="card-body"><div class="pl-tw"><table><thead><tr>'
+        + "<th>Quando</th><th>Mensagem</th></tr></thead><tbody>";
+      NOTIFICACOES.forEach(function (n) {
+        h += "<tr><td>" + esc(dataHora(n.criado_em)) + "</td><td>"
+          + esc(n.mensagem) + "</td></tr>";
+      });
+      h += "</tbody></table></div></div></div>";
+    }
+
+    /* ── histórico ── */
+    if (HISTORICO) {
+      h += '<div class="card"><div class="card-head">'
+        + "<h3>Histórico de alterações</h3></div>"
+        + '<div class="card-body"><div class="pl-tw"><table><thead><tr>'
+        + "<th>Quando</th><th>Ação</th><th>Percentual</th>"
+        + "<th>Competência</th><th>Situação</th><th>Justificativa</th>"
+        + "<th>Usuário</th></tr></thead><tbody>";
+      if (!HISTORICO.length) {
+        h += '<tr><td colspan="7">Nenhuma alteração registrada.</td></tr>';
+      }
+      HISTORICO.forEach(function (x) {
+        h += "<tr><td>" + esc(dataHora(x.criado_em)) + "</td><td>"
+          + esc(x.acao) + '</td><td class="num">' + pctTxt(x.percentual)
+          + "</td><td>" + esc(x.competencia
+              ? (MES[x.competencia - 1] || x.competencia) : "—")
+          + "</td><td>" + esc(x.status || "—") + "</td><td>"
+          + esc(x.justificativa || "—") + "</td><td>"
+          + esc(String(x.usuario_id || "").slice(0, 8)) + "…</td></tr>";
+      });
+      h += "</tbody></table></div></div></div>";
+    } else if (pode || ehControladoria() || ehAdmin()) {
+      h += '<div class="pl-prem"><span>O histórico não pôde ser lido nesta '
+        + "sessão.</span></div>";
+    }
+    return h;
+  }
+
+  /* ── ações ──────────────────────────────────────────────────────────── */
+  function lerCampos() {
+    function v(id) {
+      var e = document.getElementById(id);
+      return e ? e.value : "";
+    }
+    var pctTexto = String(v("dsv6Pct") || "").replace(/\./g, "")
+      .replace(",", ".");
+    var pct = pctTexto === "" ? null : Number(pctTexto) / 100;
+    return { pct: pct, comp: parseInt(v("dsv6Comp"), 10) || null,
+             ref: v("dsv6Ref"), just: v("dsv6Just") };
+  }
+
+  function repintar() {
+    try { if (window.APP && window.APP.render) window.APP.render(); }
+    catch (e) {}
+  }
+
+  function acao(qual) {
+    if (!podeDissidio()) {
+      alert("Esta operação é exclusiva do RH.");
+      return;
+    }
+    var c = lerCampos();
+    if (qual === "simular") {
+      if (c.pct === null || !c.comp) {
+        alert("Informe o percentual e a competência para simular.");
+        return;
+      }
+      SIMULACAO = simular(c.pct, c.comp);
+      repintar();
+      return;
+    }
+    if (qual === "remover") {
+      if (!c.just || c.just.trim().length < 5) {
+        alert("Informe a justificativa da remoção.");
+        return;
+      }
+      var SB = sb();
+      Promise.resolve(SB.rpc("rh_dissidio_remover",
+        { p_exercicio: EXERCICIO, p_justificativa: c.just }))
+        .then(function (r) {
+          if (r && r.error) {
+            alert(amigavelDe(r.error, "dissidio", "remover",
+              "Não foi possível remover."));
+            return;
+          }
+          SIMULACAO = null;
+          PREMISSA = null;
+          return carregar();
+        }, function (e) {
+          alert(amigavelDe(e, "dissidio", "remover",
+            "Não foi possível remover."));
+        });
+      return;
+    }
+    var status = (qual === "confirmar") ? "confirmado" : "previsto";
+    if (c.pct === null || !c.comp) {
+      alert("Informe o percentual e a competência.");
+      return;
+    }
+    if (!c.just || c.just.trim().length < 5) {
+      alert("A justificativa é obrigatória.");
+      return;
+    }
+    if (status === "confirmado"
+        && !confirm("Aprovar o dissídio de " + (c.pct * 100).toFixed(2)
+            + "% a partir de " + MES[c.comp - 1] + "/" + EXERCICIO
+            + "?\n\nA aprovação grava a premissa, atualiza matrizes, "
+            + "encargos, provisões, planejamento, Consolidado e DRE, e "
+            + "comunica a Controladoria.")) {
+      return;
+    }
+    aprovar(c.pct, c.comp, status, c.just, c.ref).then(function (r) {
+      if (!r.ok) { alert(r.motivo || "Não foi possível aprovar."); }
+      else { SIMULACAO = null; }
+      repintar();
+    });
+  }
 
   document.addEventListener("click", function (ev) {
     var el = ev.target;
@@ -44301,12 +44418,63 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   }, true);
 
   /* ── a subaba entra no Pessoal de Apoio → RH ────────────────────────── */
-  /* A navegação é nativa em PESSOAL_VIEW; este ponto só hidrata a premissa. */
+  var SUBABA = { id: "dissidio", nome: "Dissídio e Reajustes" };
+
   function ligar() {
     var V = window.PESSOAL_VIEW;
-    if (!V || !V.render) { return setTimeout(ligar, 150); }
-    if (V.__v226) return;
+    if (!V || !V.render || V.__v226) { return setTimeout(ligar, 150); }
     V.__v226 = true;
+
+    /* A subaba só aparece para quem pode vê-la, e só na área do RH. */
+    if (V.abasDe) {
+      var abasOriginal = V.abasDe;
+      V.abasDe = function (g) {
+        var lista = abasOriginal.apply(this, arguments) || [];
+        try {
+          var ehRH = g && (g.id === 6 || Number(g.gerencia_id) === 6
+                           || /^RH$|Recursos Humanos/i.test(g.nome || ""));
+          if (ehRH && podeVerSubaba()
+              && !lista.some(function (x) { return x.id === SUBABA.id; })) {
+            lista = lista.concat([SUBABA]);
+          }
+        } catch (e) {}
+        return lista;
+      };
+    }
+
+    /* abaValida() local chama abasDe() LOCAL, e por isso devolvia 'visao'
+       para a subaba nova — o mesmo padrão de fechamento que já apareceu
+       neste sistema. O tratador do clique usa a exportada
+       (window.PESSOAL_VIEW.abaValida, linha 17922), então é ela que
+       precisa reconhecer a subaba. */
+    if (V.abaValida) {
+      var validaOriginal = V.abaValida;
+      V.abaValida = function (g, id) {
+        try {
+          if (id === SUBABA.id) {
+            var ehRH = g && (Number(g.id) === 6
+              || /^RH$|Recursos Humanos/i.test(g.nome || ""));
+            if (ehRH && podeVerSubaba()) { return SUBABA.id; }
+          }
+        } catch (e) {}
+        return validaOriginal.apply(this, arguments);
+      };
+    }
+
+    var original = V.render;
+    V.render = function () {
+      try {
+        /* Ponto 6: a navegação do Pessoal de Apoio usa S.pAba, validada
+           por abaValida() — não S.aba. Como abasDe() já inclui a subaba
+           para quem pode vê-la, abaValida() a aceita em vez de cair na
+           Visão Geral. */
+        var S = window.APP && window.APP.state;
+        if (S && (S.pAba === SUBABA.id || S.aba === SUBABA.id)) {
+          return render();
+        }
+      } catch (e) {}
+      return original.apply(this, arguments);
+    };
 
     /* A premissa gravada entra no motor assim que a sessão permitir, para
        que a peça de cada gestor já nasça com o reflexo. */
@@ -44314,7 +44482,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
       try {
         var ok = window.SOGIPA_BASES && window.SOGIPA_BASES.situacaoDaSessao
                && window.SOGIPA_BASES.situacaoDaSessao().ok;
-        if (ok && uid()) {
+        if (ok && PREMISSA === null && !carregando && !ERRO) {
           carregar();
           return;
         }
@@ -44327,9 +44495,8 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     document.addEventListener("DOMContentLoaded", ligar);
   } else { ligar(); }
 
-  window.addEventListener("focus",function(){if(sessaoOk()&&PP()&&!BUSY)carregar();});
   window.SOGIPA_V226 = {
-    carregar: carregar, simular: simular, aprovar: aprovar, remover: remover,
+    carregar: carregar, simular: simular, aprovar: aprovar,
     impactoAnual: impactoAnual,
     render: render, acao: acao,
     premissa: function () { return PREMISSA; },
