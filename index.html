@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V22.6.1 DISSIDIO E REAJUSTES | base 5eee9b1fca7061f673536b50d586711f | subaba no RH com permissao propria pode_dissidio | simulacao nao grava | aprovacao pela RPC, validada no servidor | historico e notificacao a Controladoria -->
+<!-- SOGIPA 2027 | V22.6.2 DISSIDIO E REAJUSTES - NAVEGACAO NATIVA RH | base 5eee9b1fca7061f673536b50d586711f | subaba no RH com permissao propria pode_dissidio | simulacao nao grava | aprovacao pela RPC, validada no servidor | historico e notificacao a Controladoria -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -9660,12 +9660,17 @@ var APP = (function () {
     var abs = abasDe(g);
     return abs.some(function (x) { return x.id === id; }) ? id : abs[0].id;
   }
+  function dissidioNaAreaRH(g) {
+    return !!(g && ehApoio(g) && g.nome === "RH"
+      && window.SOGIPA_V226 && window.SOGIPA_V226.permissoes().veSubaba);
+  }
   function abasDe(g) {
     if (g && g.executiva) return ABAS_GG;
     var extras = abasExtras(g);
     /* Apoio fica com as três abas operacionais. Manutenção conserva a sua
        subárea de Despesas Fixas, que é peça de despesa, não de pessoal. */
-    if (ehApoio(g)) return ABAS_APOIO.concat(g && (g.nome === "RH" || Number(g.id) === 6) ? [{id:"excluidos",nome:"Funcionários excluídos"}] : [], extras);
+    if (ehApoio(g)) return ABAS_APOIO.concat(g && (g.nome === "RH" || Number(g.id) === 6) ? [{id:"excluidos",nome:"Funcionários excluídos"}] : [], extras,
+      dissidioNaAreaRH(g) ? [{id:"dissidio",nome:"Dissídio e Reajustes"}] : []);
     if (!extras.length) return ABAS;
     /* Entra logo após a Visão da Área, antes do planejamento da gerência. */
     return [ABAS[0]].concat(extras, ABAS.slice(1));
@@ -10942,6 +10947,9 @@ var APP = (function () {
   function render() {
     var g = S.pGer && S.pGer !== "consolidado" ? PP.gerById(S.pGer) : null;
     if (!g) return consolidado();
+    if (S.pAba === "dissidio" && !S.pCC && dissidioNaAreaRH(g)) {
+      return window.SOGIPA_V226.render();
+    }
     if (g.semMatriz) return semMatriz(g);
     if (S.pCC) return detalheCC(g);
     var det = { quadro: quadro, ccs: ccs, movs: movs, turnover: turnover,
@@ -16192,7 +16200,6 @@ window.SOL_ACOES = function (cmd, render) {
     { id: "estrutura", nome: "Gerências e CCs" },
     { id: "rubricas", nome: "Rubricas" },
 
-    { id: "dissidio", nome: "Dissídio" },
     { id: "eventos", nome: "Catálogo de Eventos" },
     { id: "controles", nome: "Controles" }
   ];
@@ -16200,7 +16207,7 @@ window.SOL_ACOES = function (cmd, render) {
   function render() {
     var f = {
       importacoes: admImportacoes, estrutura: admEstrutura, rubricas: admRubricas,
-      premissas: admPremissas, dissidio: admDissidio, eventos: admEventos, controles: admControles
+      premissas: admPremissas, eventos: admEventos, controles: admControles
     };
     return '<div class="alert" style="margin-bottom:20px;border-left-color:var(--purple);background:rgba(168,85,247,.07)">' +
       "<span>🔐</span><div><b>Modo administração.</b> Esta área pertence a Planejamento e Controladoria. " +
@@ -17395,6 +17402,7 @@ window.SOL_ACOES = function (cmd, render) {
   function renderSubtabs(m) {
     var el = document.getElementById("subtabs");
     if (m.id === "admin") {
+      if (S.admAba === "dissidio") S.admAba = "importacoes";
       el.innerHTML = window.ADMIN.ADM_ABAS.map(function (t) {
         return '<button class="subtab' + (S.admAba === t.id ? " active" : "") + '" data-adm="' + t.id + '">' + t.nome + "</button>";
       }).join("");
@@ -43936,7 +43944,9 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     catch (e) { return false; }
   }
   function podeVerSubaba() {
-    return podeDissidio() || ehControladoria() || ehAdmin();
+    return !!(window.SOGIPA_BASES && window.SOGIPA_BASES.situacaoDaSessao
+      && window.SOGIPA_BASES.situacaoDaSessao().ok
+      && (podeDissidio() || ehControladoria() || ehAdmin()));
   }
 
   function esc(s) {
@@ -44443,63 +44453,12 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   }, true);
 
   /* ── a subaba entra no Pessoal de Apoio → RH ────────────────────────── */
-  var SUBABA = { id: "dissidio", nome: "Dissídio e Reajustes" };
-
+  /* A navegação é nativa em PESSOAL_VIEW; este ponto só hidrata a premissa. */
   function ligar() {
     var V = window.PESSOAL_VIEW;
-    if (!V || !V.render || V.__v226) { return setTimeout(ligar, 150); }
+    if (!V || !V.render) { return setTimeout(ligar, 150); }
+    if (V.__v226) return;
     V.__v226 = true;
-
-    /* A subaba só aparece para quem pode vê-la, e só na área do RH. */
-    if (V.abasDe) {
-      var abasOriginal = V.abasDe;
-      V.abasDe = function (g) {
-        var lista = abasOriginal.apply(this, arguments) || [];
-        try {
-          var ehRH = g && (g.id === 6 || Number(g.gerencia_id) === 6
-                           || /^RH$|Recursos Humanos/i.test(g.nome || ""));
-          if (ehRH && podeVerSubaba()
-              && !lista.some(function (x) { return x.id === SUBABA.id; })) {
-            lista = lista.concat([SUBABA]);
-          }
-        } catch (e) {}
-        return lista;
-      };
-    }
-
-    /* abaValida() local chama abasDe() LOCAL, e por isso devolvia 'visao'
-       para a subaba nova — o mesmo padrão de fechamento que já apareceu
-       neste sistema. O tratador do clique usa a exportada
-       (window.PESSOAL_VIEW.abaValida, linha 17922), então é ela que
-       precisa reconhecer a subaba. */
-    if (V.abaValida) {
-      var validaOriginal = V.abaValida;
-      V.abaValida = function (g, id) {
-        try {
-          if (id === SUBABA.id) {
-            var ehRH = g && (Number(g.id) === 6
-              || /^RH$|Recursos Humanos/i.test(g.nome || ""));
-            if (ehRH && podeVerSubaba()) { return SUBABA.id; }
-          }
-        } catch (e) {}
-        return validaOriginal.apply(this, arguments);
-      };
-    }
-
-    var original = V.render;
-    V.render = function () {
-      try {
-        /* Ponto 6: a navegação do Pessoal de Apoio usa S.pAba, validada
-           por abaValida() — não S.aba. Como abasDe() já inclui a subaba
-           para quem pode vê-la, abaValida() a aceita em vez de cair na
-           Visão Geral. */
-        var S = window.APP && window.APP.state;
-        if (S && (S.pAba === SUBABA.id || S.aba === SUBABA.id)) {
-          return render();
-        }
-      } catch (e) {}
-      return original.apply(this, arguments);
-    };
 
     /* A premissa gravada entra no motor assim que a sessão permitir, para
        que a peça de cada gestor já nasça com o reflexo. */
