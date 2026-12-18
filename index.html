@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V22.4 CORREÇÃO FINAL | ARRANQUE EM ETAPAS | sobre a V21 oficial d90f6f19979128961ece28c2b73a653a | os 30 blocos saem do arquivo | forma legivel por sessao autenticada, dados so com autorizacao | modulos isolados | sessao viva, perfil ativo e senha trocada antes de carregar | 30 blocos estruturais exigidos | reinicio por documento | cofre selado contra sessao anterior -->
+<!-- SOGIPA 2027 | V22.4.1 SEGURANÇA | ARRANQUE EM ETAPAS | sobre a V21 oficial d90f6f19979128961ece28c2b73a653a | os 31 blocos protegidos | forma legivel por sessao autenticada, dados so com autorizacao | modulos isolados | sessao viva, perfil ativo e senha trocada antes de carregar | 31 blocos estruturais exigidos | reinicio por documento | cofre selado contra sessao anterior -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -2265,7 +2265,7 @@ tr.hoverable:hover>td{background:rgba(61,123,255,.06);}
      distinguir "esta área não foi liberada a esta sessão" de "há um defeito
      no painel" — o primeiro merece aviso, o segundo tem de continuar a
      gritar. */
-  var MODULO_DO_BLOCO = {"ARVORE_ORC": "visaogeral", "ASSOC_MATRIZ": "associacoes", "ASSOC_QUADRO": "associacoes", "BASE": "esportes", "CHU_MATRIZ": "churrasqueiras", "DADOS_PA_2027": "pessoal", "DB": "visaogeral", "DFO_MATRIZ": "dfo", "ESP_IND": "esportes", "ESP_MODALIDADES": "esportes", "ESP_MODALIDADES_judo": "esportes", "ESP_MOD_assign_1": "esportes", "ESP_MOD_assign_2": "esportes", "ESP_MOD_assign_3": "esportes", "EST_MATRIZ": "estacionamento", "LOC_MATRIZ": "locacoes", "MKT_MATRIZ": "marketing", "MKT_PLANO_2027": "marketing", "REF_TOTAL_SOGIPA": "visaogeral", "SEM_VINCULO": "visaogeral", "script:sogipa-eventos-history-data": "eventos"};
+  var MODULO_DO_BLOCO = {"ARVORE_ORC":"visaogeral","ASSOC_MATRIZ":"associacoes","ASSOC_QUADRO":"associacoes","BASE":"esportes","CHU_MATRIZ":"churrasqueiras","DADOS_PA_2027":"pessoal","DB":"visaogeral","DFO_MATRIZ":"dfo","ESP_IND":"esportes","ESP_MODALIDADES":"esportes","ESP_MODALIDADES_judo":"esportes","ESP_MOD_assign_1":"esportes","ESP_MOD_assign_2":"esportes","ESP_MOD_assign_3":"esportes","EST_MATRIZ":"estacionamento","LOC_MATRIZ":"locacoes","MKT_MATRIZ":"marketing","MKT_PLANO_2027":"marketing","REF_TOTAL_SOGIPA":"visaogeral","SEM_VINCULO":"visaogeral","script:sogipa-eventos-history-data":"eventos","ESP_HIST_2026":"esportes"};
 
   window.__SB_DADO = function (chave, forma) {
     var v = DADOS[chave];
@@ -31873,7 +31873,7 @@ window.SOGIPA_ESP_DESPESAS={render:view};
 (function(){'use strict';
 /* Histórico anual fornecido pelo gerente na planilha consolidada (2026).
    Nunca se confunde com realizado 2027, ainda não importado. */
-var HIST=[['AIKIDO',5188,'aikido'],['ATHLETIC TRAINING',-83635,'athletic_trainning'],['ATLETISMO',-326913,'atletismo'],['BALLET GUTIERRES',6853,'ballet_gutierres'],['BASQUETE',4023,'basquete'],['BEACH TENNIS',-23853,'beach_tennis'],['BOXE',71109,'boxe'],['DANÇA COUNTRY',244,'danca_country'],['ESGRIMA',2477,'esgrima'],['FITNESS',-20174,'fitness'],['FUTEBOL',-52179,'futebol'],['GINÁSTICA ARTÍSTICA',54525,'ginastica_artistica'],['GINÁSTICA RÍTMICA',53955,'ginastica_ritmica'],['GINÁSTICA VETERANAS',23188,'ginastica_veteranas'],['HIDROGINÁSTICA',63982,'hidroginastica'],['JUDÔ',-280227,'judo'],['KUNG FU',3318,'kung_fu'],['LEVANTAMENTO DE PESO',33226,'levantamento_de_peso'],['MUSCULAÇÃO',1005142,'musculacao'],['NATAÇÃO',112183,'natacao'],['PATINAÇÃO',18004,'patinacao'],['PERCORRER',78511,'percorrer'],['PERSONAL POSTURA',95771,'personal_postura'],['PERSONAL TÊNIS RODRIGO',21540,'personal_tenis_rodrigo'],['PERSONAL VAQUEIRO',7665,'personal_vaqueiro'],['PUNHOBOL',-16270,'punhobol'],['RITMOS',4463,'ritmos'],['TÊNIS',49713,'tenis'],['TÊNIS DE MESA',16477,'tenis_de_mesa'],['VÔLEI',-4432,'volei'],['VÔLEI KIKA',19622,'volei_kika'],['VÔLEI VETERANAS',2749,'volei_veteranas'],['YOGA',2111,'yoga']];
+var HIST=window.__SB_DADO("ESP_HIST_2026","lista");
 var filtro='todas';
 function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function moeda(x){return x==null?'—':Number(x).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0})}
@@ -43028,7 +43028,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
      Receber 1 de 30 não é carga pronta: é estrutura incompleta, e arrancar
      os módulos sobre ela é a mesma falha que matava o painel do usuário
      restrito. */
-  var FORMAS_ESPERADAS = ["ARVORE_ORC", "ASSOC_MATRIZ", "ASSOC_QUADRO", "BASE", "CHU_MATRIZ", "DADOS_ADMINISTRATIVA", "DADOS_ESPORTES", "DADOS_GERENCIA_GERAL", "DADOS_MANUTENCAO", "DADOS_OPERACOES", "DADOS_PA_2027", "DADOS_PROJETOS_OBRAS", "DADOS_PROJETOS_PLANEJAMENTO", "DADOS_RH", "DADOS_TI", "DB", "DFO_MATRIZ", "ESP_IND", "ESP_MODALIDADES", "ESP_MODALIDADES_judo", "ESP_MOD_assign_1", "ESP_MOD_assign_2", "ESP_MOD_assign_3", "EST_MATRIZ", "LOC_MATRIZ", "MKT_MATRIZ", "MKT_PLANO_2027", "REF_TOTAL_SOGIPA", "SEM_VINCULO", "script:sogipa-eventos-history-data"];
+  var FORMAS_ESPERADAS = ["ARVORE_ORC","ASSOC_MATRIZ","ASSOC_QUADRO","BASE","CHU_MATRIZ","DADOS_ADMINISTRATIVA","DADOS_ESPORTES","DADOS_GERENCIA_GERAL","DADOS_MANUTENCAO","DADOS_OPERACOES","DADOS_PA_2027","DADOS_PROJETOS_OBRAS","DADOS_PROJETOS_PLANEJAMENTO","DADOS_RH","DADOS_TI","DB","DFO_MATRIZ","ESP_IND","ESP_MODALIDADES","ESP_MODALIDADES_judo","ESP_MOD_assign_1","ESP_MOD_assign_2","ESP_MOD_assign_3","EST_MATRIZ","LOC_MATRIZ","MKT_MATRIZ","MKT_PLANO_2027","REF_TOTAL_SOGIPA","SEM_VINCULO","script:sogipa-eventos-history-data","ESP_HIST_2026"];
   /* situacao: "sem_sessao" | "consultando" | "falha_comunicacao"
                 | "sem_autorizacao" | "pronto"
      Falha de comunicação NÃO é ausência de dado e NÃO é zero: é um terceiro
