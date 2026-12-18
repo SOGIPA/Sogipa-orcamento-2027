@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SOGIPA 2027 | V22.4.1 SEGURANÇA | ARRANQUE EM ETAPAS | sobre a V21 oficial d90f6f19979128961ece28c2b73a653a | os 31 blocos protegidos | forma legivel por sessao autenticada, dados so com autorizacao | modulos isolados | sessao viva, perfil ativo e senha trocada antes de carregar | 31 blocos estruturais exigidos | reinicio por documento | cofre selado contra sessao anterior -->
+<!-- SOGIPA 2027 | V22.5.1 SEGURANCA E MONITORAMENTO | sobre a V22.4.1 oficial c03b0c4589764ea6e6563940f0656173 | aba de seguranca lendo painel_seguranca_resumo e painel_seguranca_eventos | registro so de tipo, modulo e codigo, sem retorno | mensagens amigaveis com tecnico restrito | botoes Salvar alcancaveis em 100 a 200% -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
 <!-- SOGIPA V33 | Formatacao BRL na consulta administrativa | Matrizes Esportes preservadas ate conciliacao -->
@@ -3124,7 +3124,7 @@ tr.hoverable:hover>td{background:rgba(61,123,255,.06);}
           alvo.disabled = false; alvo.textContent = "Salvar e sair";
           var aviso = d.querySelector('[data-auth-erro-saida]');
           if (!aviso) { aviso = document.createElement('p'); aviso.setAttribute('data-auth-erro-saida',''); aviso.setAttribute('role','alert'); aviso.style.cssText='color:#ffb8a8;margin:12px 0;font-weight:600'; d.querySelector('.drawer-body').appendChild(aviso); }
-          aviso.textContent = 'Saida bloqueada para proteger os dados: ' + String(e.message || e);
+          aviso.textContent = 'Saida bloqueada para proteger os dados: ' + window.SOGIPA_SEG.amigavel(e, 'saida', 'bloqueio');
         });
         return;
       }
@@ -12693,7 +12693,7 @@ window.SOL_ACOES = function (cmd, render) {
       render();
     }).catch(function(err){
       S.solCliqueEmAndamento = false;
-      alert("Erro ao salvar a solicitação: "+String(err && err.message || err)+". O formulário foi preservado.");
+      alert("Erro ao salvar a solicitação: "+window.SOGIPA_SEG.amigavel(err, "solicitacoes", "salvar")+" O formulário foi preservado.");
     });
     return;
   }
@@ -12719,7 +12719,7 @@ window.SOL_ACOES = function (cmd, render) {
       render();
     }).catch(function(err){
       S.solCliqueEmAndamento = false;
-      alert("Erro ao enviar a solicitação: "+String(err && err.message || err)+". Rascunho preservado.");
+      alert("Erro ao enviar a solicitação: "+window.SOGIPA_SEG.amigavel(err, "solicitacoes", "enviar")+" Rascunho preservado.");
     });
     return;
   }
@@ -12789,7 +12789,7 @@ window.SOL_ACOES = function (cmd, render) {
           SO.REPO.registrarDecisao(k[2], k[1], com);
           S.drawer = "sol-ver:" + k[2]; render();
         });
-      })["catch"](function (e) { alert("Falha ao registrar decisão: " + (e.message || e)); });
+      })["catch"](function (e) { alert("Falha ao registrar decisão: " + window.SOGIPA_SEG.amigavel(e, "aprovacoes", "decidir")); });
       return;
     }
     var res = SO.REPO.registrarDecisao(k[2], k[1], com);
@@ -28999,7 +28999,7 @@ Object.assign(ESP_MODALIDADES,__SB_DADO("ESP_MOD_assign_3","objeto"));
       if (!confirm('Registrar as propostas de Judô e Musculação no Supabase? Nenhuma rubrica da DRE será alterada.')) return;
       var imp=window.ESPORTES_IMPORT, jobs=[];
       ['judo','musculacao'].forEach(function(m){imp.grupos(m).forEach(function(g){jobs.push(imp.salvar(m,g));});});
-      Promise.all(jobs).then(function(){alert('Propostas de Esportes registradas. Recarregue para conferir.');imp.carregar();if(render)render();}).catch(function(e){alert('Importação não concluída: '+(e.message||e));});
+      Promise.all(jobs).then(function(){alert('Propostas de Esportes registradas. Recarregue para conferir.');imp.carregar();if(render)render();}).catch(function(e){alert('Importação não concluída: '+window.SOGIPA_SEG.amigavel(e, 'importacoes', 'importar'));});
       return;
     }
     if (nome === "salvar") ES.REPO.salvarRascunho();
@@ -31947,7 +31947,7 @@ var detalhe=function(t,v){return '<div style="padding:9px 0;border-bottom:1px so
 e.innerHTML='<div role="dialog" aria-modal="true" aria-labelledby="paRetornoTitulo" style="background:#202431;color:white;border:1px solid #536079;border-radius:12px;padding:22px;width:100%;max-width:680px;max-height:90vh;overflow:auto"><h3 id="paRetornoTitulo" style="margin:0 0 10px">Revisão do gestor — retorno do RH</h3><p style="color:#c8d2e5">Confira a análise do RH antes de encaminhar. Os dados técnicos da solicitação são preservados automaticamente.</p>'+detalhe('Colaborador',nome)+detalhe('Matrícula / identificação',ident.matricula||d.colaboradorId)+detalhe('Gerência',ident.gerencia)+detalhe('Cargo',ident.cargo)+(!ident.nome?'<p role="alert" style="color:#ffc1c1;font-weight:bold">Identificação não localizada. Não confirme esta solicitação antes de validar o colaborador com o RH.</p>':'')+detalhe('Rescisão informada pelo RH',rescisao(d))+detalhe('Parecer do RH',d.rh_parecer)+detalhe('Data prevista de desligamento',d.dataDesligamento||d.data_desligamento||d.dataPrevista||d.data_prevista||'Não informada')+'<label for="paRetornoDataV29" style="display:block;margin:14px 0 7px">Data prevista de desligamento (ajustável ao devolver ao RH)</label><input id="paRetornoDataV29" type="date" value="'+esc(String(d.dataDesligamento||d.data_desligamento||d.dataPrevista||d.data_prevista||'').slice(0,10))+'" style="width:100%;box-sizing:border-box;background:#141b2a;color:white;border:1px solid #65718c;border-radius:7px;padding:10px"><p style="font-size:12px;color:#c5d0e2">Se alterar a data, devolva ao RH para recalcular e validar. Para encaminhar ao Gerente Geral, mantenha os dados sem alterações.</p>'+'<label for="paRetornoComentario" style="display:block;margin:16px 0 7px">Comentário do gestor <span style="color:#ffcf89">(obrigatório)</span></label><textarea id="paRetornoComentario" rows="3" maxlength="3000" style="width:100%;box-sizing:border-box;background:#141b2a;color:white;border:1px solid #65718c;border-radius:7px;padding:10px" placeholder="Registre sua confirmação ou descreva o que o RH precisa revisar"></textarea><p style="font-size:12px;color:#c5d0e2">Para solicitar ajustes, descreva-os no comentário e use “Devolver ao RH”. Nenhum dado técnico precisa ser editado.</p><p id="paRetornoErro" role="alert" style="color:#ffc1c1;min-height:18px"></p><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn pri" data-pa-retorno-acao="confirmar" data-pa-retorno-id="'+esc(id)+'">Confirmar e encaminhar ao Gerente Geral</button><button class="btn" data-pa-retorno-acao="revisar" data-pa-retorno-id="'+esc(id)+'">Devolver ao RH para revisão</button><button class="btn" data-pa-retorno-fechar="1">Fechar</button></div></div>';
 }
 
-document.addEventListener('click',function(e){var b=e.target.closest('[data-pa-retorno-recarregar]');if(b){e.stopImmediatePropagation();buscar();return}b=e.target.closest('[data-pa-retorno-abrir]');if(b){e.stopImmediatePropagation();abrir(b.getAttribute('data-pa-retorno-abrir'));return}b=e.target.closest('[data-pa-retorno-fechar]');if(b){e.stopImmediatePropagation();document.getElementById('paRetornoModal').remove();return}b=e.target.closest('[data-pa-retorno-acao]');if(!b)return;e.stopImmediatePropagation();var id=b.getAttribute('data-pa-retorno-id'),x=R.itens.find(function(y){return String(y.id)===String(id)}),dados,confirmar=b.getAttribute('data-pa-retorno-acao')==='confirmar';if(!x)return;if(b.getAttribute('data-pa-retorno-acao')==='confirmar'&&!pessoa(x).nome){alert('Colaborador não identificado. Confirmação bloqueada para evitar encaminhamento incorreto. Consulte o RH.');return;}dados=JSON.parse(JSON.stringify(x.dados||{}));var inputData=document.getElementById('paRetornoDataV29');if(inputData){var original=String(dados.dataDesligamento||dados.data_desligamento||dados.dataPrevista||dados.data_prevista||'').slice(0,10),nova=String(inputData.value||'');if(nova!==original){if(confirmar){alert('A data foi alterada. Use Devolver ao RH para que a alteração seja analisada antes do encaminhamento.');return;}if(!nova){alert('Informe uma data válida ou mantenha a data original.');return;}var chave=['dataDesligamento','data_desligamento','dataPrevista','data_prevista'].find(function(k){return Object.prototype.hasOwnProperty.call(dados,k)})||'dataDesligamento';dados[chave]=nova;}}var obs=document.getElementById('paRetornoComentario').value.trim();if(obs.length<3){alert('Informe comentário de pelo menos 3 caracteres.');return}if(!confirm('Confirmar esta movimentação?'))return;b.disabled=true;window.SB.rpc('pa_2027_gestor_revisar_rh',{p_id:id,p_dados:dados,p_confirmar:confirmar,p_comentario:obs}).then(function(r){if(r.error)throw r.error;alert(confirmar?'Solicitação encaminhada ao Gerente Geral.':'Solicitação devolvida ao RH para nova revisão.');document.getElementById('paRetornoModal').remove();buscar()}).catch(function(err){b.disabled=false;alert('Operação não concluída: '+String(err.message||'erro de comunicação'))})},true);
+document.addEventListener('click',function(e){var b=e.target.closest('[data-pa-retorno-recarregar]');if(b){e.stopImmediatePropagation();buscar();return}b=e.target.closest('[data-pa-retorno-abrir]');if(b){e.stopImmediatePropagation();abrir(b.getAttribute('data-pa-retorno-abrir'));return}b=e.target.closest('[data-pa-retorno-fechar]');if(b){e.stopImmediatePropagation();document.getElementById('paRetornoModal').remove();return}b=e.target.closest('[data-pa-retorno-acao]');if(!b)return;e.stopImmediatePropagation();var id=b.getAttribute('data-pa-retorno-id'),x=R.itens.find(function(y){return String(y.id)===String(id)}),dados,confirmar=b.getAttribute('data-pa-retorno-acao')==='confirmar';if(!x)return;if(b.getAttribute('data-pa-retorno-acao')==='confirmar'&&!pessoa(x).nome){alert('Colaborador não identificado. Confirmação bloqueada para evitar encaminhamento incorreto. Consulte o RH.');return;}dados=JSON.parse(JSON.stringify(x.dados||{}));var inputData=document.getElementById('paRetornoDataV29');if(inputData){var original=String(dados.dataDesligamento||dados.data_desligamento||dados.dataPrevista||dados.data_prevista||'').slice(0,10),nova=String(inputData.value||'');if(nova!==original){if(confirmar){alert('A data foi alterada. Use Devolver ao RH para que a alteração seja analisada antes do encaminhamento.');return;}if(!nova){alert('Informe uma data válida ou mantenha a data original.');return;}var chave=['dataDesligamento','data_desligamento','dataPrevista','data_prevista'].find(function(k){return Object.prototype.hasOwnProperty.call(dados,k)})||'dataDesligamento';dados[chave]=nova;}}var obs=document.getElementById('paRetornoComentario').value.trim();if(obs.length<3){alert('Informe comentário de pelo menos 3 caracteres.');return}if(!confirm('Confirmar esta movimentação?'))return;b.disabled=true;window.SB.rpc('pa_2027_gestor_revisar_rh',{p_id:id,p_dados:dados,p_confirmar:confirmar,p_comentario:obs}).then(function(r){if(r.error)throw r.error;alert(confirmar?'Solicitação encaminhada ao Gerente Geral.':'Solicitação devolvida ao RH para nova revisão.');document.getElementById('paRetornoModal').remove();buscar()}).catch(function(err){b.disabled=false;alert('Operação não concluída: '+window.SOGIPA_SEG.amigavel(err, 'esportes', 'retorno'))})},true);
 R.abrir=abrir;R.buscar=buscar;setTimeout(buscar,1400);
 })();
 </script>
@@ -35308,7 +35308,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
       E.msg = E.lanc.erro ? aviso("<b>Leitura interrompida.</b> " + esc(E.lanc.erro), "erro") : null;
       telaArquivo();
     })["catch"](function (e) {
-      E.msg = aviso("<b>Não foi possível ler.</b> " + esc(e && e.message || e), "erro");
+      E.msg = aviso("<b>Não foi possível ler.</b> " + esc(window.SOGIPA_SEG.amigavel(e, "promemoria", "ler")), "erro");
       telaArquivo();
     });
   }
@@ -35350,7 +35350,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
       tela();
     })["catch"](function (e) {
       E.gravando = false;
-      E.res = aviso("<b>NÃO GRAVADO.</b> " + esc(e && e.message || e), "erro");
+      E.res = aviso("<b>NÃO GRAVADO.</b> " + esc(window.SOGIPA_SEG.amigavel(e, "promemoria", "gravar")), "erro");
       tela();
     });
   }
@@ -35365,7 +35365,7 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     }
     if (p[0] === "simular") {
       try { E.sim = I.simular(E.conc, arqDaComp(E.conc.competencia), I.quem()); E.res = null; }
-      catch (e) { E.sim = null; E.res = aviso("Não foi possível simular: " + esc(e && e.message || e), "erro"); }
+      catch (e) { E.sim = null; E.res = aviso("Não foi possível simular: " + esc(window.SOGIPA_SEG.amigavel(e, "promemoria", "simular")), "erro"); }
       tela(); return;
     }
     if (p[0] === "gravar") { gravar(); return; }
@@ -43614,5 +43614,235 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   };
 })();
 </script>
+
+
+<script>
+/* V22.5.1 — Conciliação com o contrato real do Supabase. */
+(function () {
+  "use strict";
+  var UID=null, geracao=0, fila=[], enviando=false, ultimos={}, ultimoDestino=null, entradaRegistrada=false;
+  var resumo=null, eventos=null, erroResumo=null, erroEventos=null, carregando=false, lidoEm=0;
+  function sb(){return window.SB;}
+  function uidVivo(){
+    try {
+      var a=window.AUTH,b=window.SOGIPA_BASES;
+      return b && b.situacaoDaSessao().ok && a && a.user && a.user.id &&
+        a.session && a.session.user && a.session.user.id===a.user.id ? String(a.user.id):null;
+    } catch(e){return null;}
+  }
+  function limpar(){
+    geracao++; UID=null; fila=[]; enviando=false; ultimos={}; ultimoDestino=null; entradaRegistrada=false;
+    resumo=null; eventos=null; erroResumo=null; erroEventos=null; carregando=false; lidoEm=0;
+  }
+  function sincronizar(){
+    var u=uidVivo();
+    if(u!==UID){limpar();UID=u;}
+    return u;
+  }
+  function vigente(u,g){return !!u && sincronizar()===u && geracao===g;}
+  function token(v,padrao,tamanho){
+    return String(v||padrao).replace(/[^A-Za-z0-9_.:-]/g,"_").slice(0,tamanho)||padrao;
+  }
+  function codigoDe(e){
+    var t="";
+    try{t=String(e&&(e.message||e.error_description||e.msg)||e||"").toLowerCase();}catch(x){}
+    if(!t)return "desconhecido";
+    if(/permission denied|row-level security|violates row-level/.test(t))return "sem_permissao";
+    if(/duplicate key|unique constraint/.test(t))return "duplicidade";
+    if(/foreign key/.test(t))return "vinculo_inexistente";
+    if(/not.null/.test(t))return "campo_obrigatorio";
+    if(/invalid input syntax|invalid text representation/.test(t))return "formato_invalido";
+    if(/jwt|token|session/.test(t))return "sessao";
+    if(/rate limit|too many requests|over_request_rate_limit/.test(t))return "limite_de_tentativas";
+    if(/fetch|network|failed to/.test(t))return "comunicacao";
+    if(/timeout/.test(t))return "tempo_esgotado";
+    return "erro_interno";
+  }
+  var FRASE={
+    sem_permissao:"Você não tem permissão para esta operação. Fale com a administração.",
+    duplicidade:"Este registro já existe. Verifique antes de repetir a operação.",
+    vinculo_inexistente:"Há um vínculo que não existe mais. Recarregue a tela.",
+    campo_obrigatorio:"Falta preencher um campo obrigatório.",
+    formato_invalido:"Confira o formato dos campos preenchidos.",
+    sessao:"Sua sessão não está mais válida. Entre novamente.",
+    limite_de_tentativas:"Muitas tentativas em pouco tempo. Aguarde e tente de novo.",
+    comunicacao:"Não foi possível confirmar a operação. Confira os dados antes de tentar novamente.",
+    tempo_esgotado:"A operação demorou demais. Confira os dados antes de tentar novamente.",
+    erro_interno:"Não foi possível concluir a operação.",
+    desconhecido:"Não foi possível concluir a operação."
+  };
+  function frase(c){return FRASE[c]||FRASE.erro_interno;}
+  function escoar(){
+    var u=sincronizar(), g=geracao, SB=sb();
+    if(!u||enviando||!fila.length||!SB||!SB.from)return Promise.resolve(false);
+    enviando=true;
+    var lote=fila.splice(0,20), p;
+    try{p=Promise.resolve(SB.from("painel_seguranca_eventos").insert(lote));}catch(e){p=Promise.resolve({error:e});}
+    return p.then(function(r){
+      if(!vigente(u,g))return false;
+      enviando=false;
+      if(r&&!r.error&&fila.length)escoar();
+      return !!(r&&!r.error);
+    },function(){if(vigente(u,g))enviando=false;return false;});
+  }
+  function registrar(tipo,modulo,codigo){
+    if(!sincronizar())return Promise.resolve(false);
+    if(["entrada","saida","navegacao","atividade","erro"].indexOf(tipo)<0)return Promise.resolve(false);
+    modulo=token(modulo,"painel",64);codigo=token(codigo,"-",100);
+    var chave=tipo+"|"+modulo+"|"+codigo, agora=Date.now();
+    if(ultimos[chave]&&agora-ultimos[chave]<20000)return Promise.resolve(false);
+    ultimos[chave]=agora;
+    if(fila.length>=200)fila.shift();
+    fila.push({tipo:tipo,modulo:modulo,codigo:codigo});
+    return escoar();
+  }
+  function amigavel(e,modulo,acao){
+    var c=codigoDe(e);
+    registrar("erro",modulo,token(acao,"operacao",48)+"."+c);
+    return frase(c);
+  }
+  function destino(){
+    var s=window.APP&&window.APP.state||{},m=token(s.modulo,"painel",64);
+    var a=m==="admin"?s.admAba:m==="esportes"?s.espAba:m==="pessoal"?s.pAba:s.aba;
+    return {modulo:m,aba:token(a,"-",48)};
+  }
+  function admin(){
+    try{return !!(sincronizar()&&window.ADMIN&&window.ADMIN.adm&&window.ADMIN.adm());}catch(e){return false;}
+  }
+  function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");}
+  function data(v){if(!v)return "—";var d=new Date(v);return isNaN(d.getTime())?"—":d.toLocaleString("pt-BR");}
+  function naAba(){return admin()&&window.APP&&window.APP.state&&window.APP.state.admAba==="seguranca";}
+  function repintar(){try{if(naAba()&&window.APP.render)window.APP.render();}catch(e){}}
+  function manterSessao(){
+    var u=sincronizar();
+    if(!u)return;
+    var d=destino(), k=d.modulo+"|"+d.aba;
+    if(!entradaRegistrada){entradaRegistrada=true;registrar("entrada","painel","sessao");}
+    if(window.APP&&window.APP.state&&k!==ultimoDestino){
+      ultimoDestino=k;registrar("navegacao",d.modulo,d.aba);
+    }
+    if(naAba()&&!carregando&&lidoEm&&Date.now()-lidoEm>=60000)carregarResumo();
+  }
+  function carregarResumo(){
+    if(!admin()||carregando)return Promise.resolve(false);
+    var u=UID,g=geracao,SB=sb();
+    if(!SB||!SB.rpc||!SB.from){erroResumo="comunicacao";lidoEm=Date.now();return Promise.resolve(false);}
+    carregando=true;
+    function seguro(f){try{return Promise.resolve(f()).catch(function(e){return {error:e};});}catch(e){return Promise.resolve({error:e});}}
+    return Promise.all([
+      seguro(function(){return SB.rpc("painel_seguranca_resumo");}),
+      seguro(function(){return SB.from("painel_seguranca_eventos").select("id,usuario_id,ocorrido_em,tipo,modulo,codigo").order("ocorrido_em",{ascending:false}).limit(60);})
+    ]).then(function(rr){
+      if(!vigente(u,g)||!admin()){if(vigente(u,g)){carregando=false;resumo=null;eventos=null;}return false;}
+      carregando=false;lidoEm=Date.now();
+      if(rr[0]&&!rr[0].error&&Array.isArray(rr[0].data)&&rr[0].data.every(function(x){return x&&typeof x.usuario_id==="string"&&typeof x.ativo==="boolean";})){
+        resumo=rr[0].data;erroResumo=null;
+      }else{resumo=null;erroResumo=rr[0]&&rr[0].error?codigoDe(rr[0].error):"erro_interno";}
+      if(rr[1]&&!rr[1].error&&Array.isArray(rr[1].data)){eventos=rr[1].data;erroEventos=null;}
+      else{eventos=null;erroEventos=rr[1]&&rr[1].error?codigoDe(rr[1].error):"erro_interno";}
+      repintar();return !erroResumo&&!erroEventos;
+    });
+  }
+  function cartao(t,v,n){return '<div class="kpi"><div class="label">'+esc(t)+'</div><div class="value">'+esc(v)+'</div><div class="delta">'+esc(n||"")+'</div></div>';}
+  function renderSeguranca(){
+    if(!admin())return '<div class="alert">Esta aba é restrita à administração.</div>';
+    if(!lidoEm&&!carregando){carregarResumo();}
+    var h='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2>Segurança e Monitoramento</h2><button class="btn" type="button" id="sogipa-seg-atualizar">Atualizar</button></div>';
+    if(carregando&&!resumo&&!eventos)return h+'<div class="alert">Consultando a central de segurança…</div>';
+    if(erroResumo)h+='<div class="alert">Não foi possível consultar os usuários. '+esc(frase(erroResumo))+'</div>';
+    var R=resumo, nomes=Object.create(null);
+    if(R){
+      var ativos=R.filter(function(x){return x.ativo;}).length;
+      var nunca=R.filter(function(x){return !x.ultimo_login;}).length;
+      var recentes=R.filter(function(x){return x.ativo&&x.atividade_recente;}).length;
+      h+='<div class="kpis">'+cartao("Usuários cadastrados",R.length)+cartao("Ativos",ativos)+cartao("Inativos",R.length-ativos)+cartao("Nunca acessaram",nunca)+cartao("Já acessaram",R.length-nunca)+cartao("Atividade recente",recentes,"Últimos 3 minutos; indica atividade, não presença garantida")+'</div>';
+      h+='<div class="pl-tw"><table><thead><tr><th>Usuário</th><th>Perfil</th><th>Cadastro</th><th>Último login</th><th>Primeiro registro no painel</th><th>Última atividade</th><th>Módulo</th><th>Situação</th></tr></thead><tbody>';
+      R.forEach(function(x){
+        nomes[x.usuario_id]=x.nome||"Usuário cadastrado";
+        h+='<tr><td>'+esc(nomes[x.usuario_id])+'</td><td>'+esc(x.perfil)+'</td><td>'+esc(data(x.cadastrado_em))+'</td><td>'+esc(data(x.ultimo_login))+'</td><td>'+esc(data(x.primeiro_registro_painel))+'</td><td>'+esc(data(x.ultima_atividade_painel))+'</td><td>'+esc(x.ultimo_modulo||"—")+'</td><td>'+esc(!x.ativo?"Inativo":x.atividade_recente?"Atividade recente":!x.ultimo_login?"Nunca acessou":"Sem atividade recente")+'</td></tr>';
+      });
+      h+='</tbody></table></div>';
+    }else h+='<div class="kpis">'+cartao("Usuários cadastrados","N/D")+cartao("Ativos","N/D")+cartao("Inativos","N/D")+cartao("Nunca acessaram","N/D")+'</div>';
+    h+='<h3>Histórico recente de navegação e erros</h3>';
+    if(erroEventos)h+='<div class="alert">Não foi possível consultar o histórico. '+esc(frase(erroEventos))+'</div>';
+    else if(eventos===null)h+='<div class="alert">Consultando o histórico…</div>';
+    else if(!eventos.length)h+='<div class="alert">Nenhum evento registrado desde a implantação do monitoramento.</div>';
+    else{
+      h+='<div class="pl-tw"><table><thead><tr><th>Quando</th><th>Usuário</th><th>Tipo</th><th>Módulo</th><th>Código técnico</th></tr></thead><tbody>';
+      eventos.forEach(function(e){h+='<tr><td>'+esc(data(e.ocorrido_em))+'</td><td>'+esc(nomes[e.usuario_id]||"Usuário")+'</td><td>'+esc(e.tipo)+'</td><td>'+esc(e.modulo)+'</td><td>'+esc(e.codigo||"—")+'</td></tr>';});
+      h+='</tbody></table></div>';
+    }
+    return h;
+  }
+  function ligar(){
+    var AD=window.ADMIN,A=window.AUTH;
+    if(A&&A.limpar&&!A.__seg2251){
+      A.__seg2251=true;
+      var limpa=A.limpar,sair=A.sair;
+      A.limpar=function(){limpar();return limpa.apply(this,arguments);};
+      if(sair)A.sair=function(){
+        var self=this,args=arguments,u=sincronizar(),SB=sb();
+        if(!u||!SB||!SB.from)return sair.apply(self,args);
+        var d=destino(),p;
+        try{p=Promise.resolve(SB.from("painel_seguranca_eventos").insert([{tipo:"saida",modulo:d.modulo,codigo:"logout"}])).catch(function(){});}
+        catch(e){p=Promise.resolve();}
+        return Promise.race([p,new Promise(function(r){setTimeout(r,400);})]).then(function(){return sair.apply(self,args);});
+      };
+    }
+    if(AD&&AD.ADM_ABAS&&AD.render&&!AD.__v2251){
+      AD.__v2251=true;
+      if(!AD.ADM_ABAS.some(function(x){return x.id==="seguranca";}))AD.ADM_ABAS.push({id:"seguranca",nome:"Segurança e Monitoramento"});
+      var original=AD.render;
+      AD.render=function(){return window.APP&&window.APP.state.admAba==="seguranca"?renderSeguranca():original.apply(this,arguments);};
+    }
+  }
+  document.addEventListener("click",function(e){if(e.target&&e.target.closest&&e.target.closest("#sogipa-seg-atualizar")&&admin())carregarResumo();});
+  window.addEventListener("pagehide",function(){var d=destino();registrar("saida",d.modulo,"fechou");});
+  window.addEventListener("error",function(e){amigavel(e&&(e.error||e.message),"janela","runtime");});
+  window.addEventListener("unhandledrejection",function(e){amigavel(e&&e.reason,"promessa","runtime");});
+  setInterval(function(){ligar();manterSessao();},1200);
+  setInterval(function(){if(document.visibilityState==="visible"&&sincronizar()){var d=destino();registrar("atividade",d.modulo,d.aba);}},60000);
+  ligar();manterSessao();
+  window.SOGIPA_SEG={registrar:registrar,amigavel:amigavel,codigoDe:codigoDe,frase:frase,carregarResumo:carregarResumo,renderSeguranca:renderSeguranca,
+    diagnostico:function(){sincronizar();return {abaPresente:!!(window.ADMIN&&window.ADMIN.__v2251),naFila:fila.length,resumoCarregado:!!resumo,erroResumo:erroResumo};}};
+})();
+</script>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   V22.5 · ALCANCE DOS BOTÕES SALVAR
+
+   Em 125%, 150% e 200% a janela encolhe em pixels de CSS e o rodapé das
+   gavetas saía do alcance: o corpo crescia e empurrava os botões para fora,
+   sem rolagem própria. Aqui o corpo passa a rolar e o rodapé fica preso ao
+   fundo da gaveta — os botões continuam os mesmos, com as mesmas funções.
+   ═══════════════════════════════════════════════════════════════════════ */
+.drawer, .dm, .modal, .gaveta {
+  max-height: 100dvh;
+}
+.drawer > .body, .dm > .body, .modal > .body, .gaveta > .body,
+.drawer .drawer-body, .dm .dm-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.drawer .foot, .dm .foot, .modal .foot, .gaveta .foot,
+.drawer .drawer-foot, .dm .dm-foot, .drawer .acoes, .dm .acoes {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--card, #fff);
+  border-top: 1px solid var(--line, rgba(0,0,0,.08));
+}
+@media (max-height: 760px) {
+  .drawer > .body, .dm > .body, .modal > .body, .gaveta > .body {
+    max-height: calc(100dvh - 150px);
+  }
+}
+@media (max-height: 520px) {
+  .drawer > .body, .dm > .body, .modal > .body, .gaveta > .body {
+    max-height: calc(100dvh - 118px);
+  }
+  .drawer .foot, .dm .foot, .modal .foot, .gaveta .foot { padding: 8px 12px; }
+}
+</style>
 
 </body></html>
