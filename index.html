@@ -42309,6 +42309,17 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   /* soma por centro de custo de um registro, só valores numéricos */
   function porCC(doc) {
     var r = {};
+    /* "PASTA|CENTRO" -> "CENTRO": o detalhe de Pessoal de Apoio e de
+       Despesas Fixas é chaveado assim, e classificarCC não reconhece o
+       nome com o prefixo. Sem esta normalização o custo desses dois
+       documentos não chega à modalidade — e nem aparece como não
+       classificado: some. O registro traz o campo `centro`; quando traz,
+       ele manda. */
+    var centroDe = function (cc, v) {
+      if (v && typeof v === "object" && typeof v.centro === "string"
+          && v.centro) { return v.centro; }
+      return cc.indexOf("|") > 0 ? cc.slice(cc.indexOf("|") + 1) : cc;
+    };
     if (!doc || !doc.competencias) return r;
     Object.keys(doc.competencias).forEach(function (ck) {
       var c = doc.competencias[ck], det = c && c.detalhe;
@@ -42322,9 +42333,10 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
           });
         }
         if (!s) return;
-        r[cc] = r[cc] || {};
-        r[cc][ck] = (r[cc][ck] || 0) + s;
-        r[cc].total = (r[cc].total || 0) + s;
+        var nome = centroDe(cc, v);
+        r[nome] = r[nome] || {};
+        r[nome][ck] = (r[nome][ck] || 0) + s;
+        r[nome].total = (r[nome].total || 0) + s;
       });
     });
     return r;
@@ -42731,8 +42743,123 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   if (!A || !F) return;
 
   var CH_REC = "esportes-receitas:realizado:2026";
-  var COMPS_COMPARAVEIS = ["2026-09", "2026-10"];   /* agosto não tem receita */
+  /* A janela deixou de ser lista fixa. Ela é DERIVADA da cobertura
+     efetivamente persistida, e a regra não é "tudo o que existe": é a
+     INTERSEÇÃO entre as competências que têm abertura de receita por
+     centro de custo e as que têm abertura de despesa.
+
+     É a mesma proibição de sempre, agora aplicada sozinha: não comparar
+     períodos de receita e despesa com coberturas diferentes. Agosto sai
+     pelo motivo certo — tem receita consolidada, mas sem abertura por
+     centro de custo —, e não por exceção escrita à mão. Novembro entra
+     quando os dois lados fecharem, e não entra antes. */
+  /* NÃO HÁ MAIS JANELA DE CONSOLO.
+     A versão anterior devolvia ["2026-09","2026-10"] em quatro caminhos
+     diferentes: sem dados, sem detalhe de receita, sem documento de custo
+     carregado e sem competência comum. Isso é devolver setembro e outubro
+     artificialmente — a tela mostrava dois meses como se fossem conciliados
+     justamente nos casos em que NADA pôde ser conferido.
+
+     Agora o fracasso devolve lista vazia e a tela declara indisponibilidade.
+     Ausência de competência comum é resposta legítima; inventar período
+     não é. */
+  var COMPS_OBRIGATORIOS = ["esp", "pes", "dv", "df"];
   var REC = null;
+
+  /* competências de um documento que trazem detalhe utilizável */
+  function compsComDetalhe(doc) {
+    var fora = [];
+    if (!doc || !doc.competencias) { return fora; }
+    Object.keys(doc.competencias).forEach(function (k) {
+      var c = doc.competencias[k], det = c && c.detalhe;
+      if (det && Object.keys(det).length > 0) { fora.push(k); }
+    });
+    return fora;
+  }
+
+  function janelaComparavel() {
+    if (!DADOS) { return []; }
+    var r = compsComDetalhe(DADOS.rec);
+    if (!r.length) { return []; }
+
+    /* O lado da despesa: NÃO basta um documento ter a competência aberta.
+       Bastasse, uma competência em que só as despesas fixas tivessem
+       detalhe entraria como conciliada, e a modalidade apareceria com
+       receita cheia contra uma fração do custo — margem melhor do que a
+       real, o erro que se disfarça de boa notícia.
+
+       A regra anterior exigia apenas dos documentos CARREGADOS nesta
+       sessão, e dizia que exigir de um documento ausente "travaria a janela
+       sem motivo". Estava errado, e o motivo existe: um documento de custo
+       que não foi carregado não é um custo que não existe — é um custo que
+       não se sabe. Pular o que falta é exatamente como se fabrica uma
+       margem boa: receita inteira contra o custo que por acaso chegou.
+
+       Travar é o desfecho certo. Os quatro documentos de custo são
+       OBRIGATÓRIOS, e a competência só entra quando todos os quatro a
+       cobrem. Documento ausente bloqueia, e a tela diz qual falta. */
+    var cobre = {}, faltam = [];
+    COMPS_OBRIGATORIOS.forEach(function (nome) {
+      var c = compsComDetalhe(DADOS[nome]);
+      cobre[nome] = c;
+      if (!c.length) { faltam.push(nome); }
+    });
+    if (faltam.length) { return []; }
+
+    var j = r.filter(function (k) {
+      return COMPS_OBRIGATORIOS.every(function (nome) {
+        return cobre[nome].indexOf(k) >= 0;
+      });
+    }).sort();
+    return j;
+  }
+
+  /* Quais documentos obrigatórios não têm NENHUMA competência aberta. É o
+     que a tela precisa para dizer por que não há janela. */
+  function documentosAusentes() {
+    var rot = { esp: "Esportes", pes: "Pessoal de Apoio",
+                dv: "Despesas variáveis", df: "Despesas fixas" };
+    if (!DADOS) {
+      return COMPS_OBRIGATORIOS.map(function (k) { return rot[k]; });
+    }
+    return COMPS_OBRIGATORIOS.filter(function (nome) {
+      return !compsComDetalhe(DADOS[nome]).length;
+    }).map(function (nome) { return rot[nome]; });
+  }
+
+  /* Quais documentos de custo cobrem a competência, para a tela poder
+     declarar a cobertura em vez de só mostrar um número. */
+  function coberturaDaJanela(k) {
+    var nomes = ["Esportes", "Pessoal de Apoio", "Despesas variáveis",
+                 "Despesas fixas"];
+    var docs = [DADOS && DADOS.esp, DADOS && DADOS.pes,
+                DADOS && DADOS.dv, DADOS && DADOS.df];
+    var dentro = [], fora = [];
+    docs.forEach(function (doc, i) {
+      var c = compsComDetalhe(doc);
+      if (!c.length) { return; }
+      (c.indexOf(k) >= 0 ? dentro : fora).push(nomes[i]);
+    });
+    return { dentro: dentro, fora: fora,
+             receita: compsComDetalhe(DADOS && DADOS.rec).indexOf(k) >= 0 };
+  }
+
+  /* "2026-09" -> "set"; para os textos da tela não ficarem presos a
+     setembro e outubro. */
+  function rotuloComp(k) {
+    var MM = ["jan", "fev", "mar", "abr", "mai", "jun",
+              "jul", "ago", "set", "out", "nov", "dez"];
+    var p = String(k || "").split("-");
+    var i = parseInt(p[1], 10) - 1;
+    return (i >= 0 && i < 12) ? MM[i] : String(k);
+  }
+  function rotuloJanela(j) {
+    if (!j || !j.length) { return "nenhuma competência"; }
+    var n = j.map(rotuloComp);
+    var ano = String(j[j.length - 1]).split("-")[0];
+    if (n.length === 1) { return n[0] + "/" + ano; }
+    return n.slice(0, -1).join(", ") + " e " + n[n.length - 1] + "/" + ano;
+  }
 
   function esc(x) {
     return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) {
@@ -42763,6 +42890,11 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   /* soma por centro de custo, restrita às competências pedidas */
   function porCCem(doc, comps) {
     var r = {};
+    var centroDe = function (cc, v) {
+      if (v && typeof v === "object" && typeof v.centro === "string"
+          && v.centro) { return v.centro; }
+      return cc.indexOf("|") > 0 ? cc.slice(cc.indexOf("|") + 1) : cc;
+    };
     if (!doc || !doc.competencias) return r;
     Object.keys(doc.competencias).forEach(function (ck) {
       if (comps && comps.indexOf(ck) < 0) return;
@@ -42776,7 +42908,10 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
             if (isFinite(n)) s += n;
           });
         }
-        if (s) r[cc] = (r[cc] || 0) + s;
+        if (s) {
+          var nome = centroDe(cc, v);
+          r[nome] = (r[nome] || 0) + s;
+        }
       });
     });
     return r;
@@ -42811,7 +42946,26 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
         "<b>A gestão por modalidade ainda não foi lida do banco.</b>" +
         "<span>Abra novamente em instantes. Nenhum valor foi estimado.</span></div>";
     }
-    var comps = COMPS_COMPARAVEIS;
+    var comps = janelaComparavel();
+    /* Sem competência comum NÃO se desenha a visão com zeros: a margem de
+       uma modalidade calculada sobre custo faltante é pior que nenhuma
+       margem, porque parece boa. */
+    if (!comps.length) {
+      var falta = documentosAusentes();
+      return '<div class="gap"></div><div class="pl-prem">' +
+        "<b>Não há competência com cobertura integral para comparar.</b>" +
+        "<span>A competência só entra quando a receita tem abertura por " +
+        "centro de custo <b>e</b> os quatro documentos de custo (Esportes, " +
+        "Pessoal de Apoio, Despesas variáveis e Despesas fixas) cobrem o " +
+        "mesmo mês. " +
+        (falta.length
+          ? "Sem nenhuma competência aberta: <b>" + falta.join("</b>, <b>") +
+            "</b>. "
+          : "Os quatro estão carregados, mas não há mês comum aos quatro " +
+            "com a receita. ") +
+        "Nenhum valor foi estimado e nenhum período foi assumido.</span>" +
+        "</div>";
+    }
     var mods = {}, area = {}, naoCl = {};
     function somar(doc, campo) {
       var cc = porCCem(doc, comps);
@@ -42839,10 +42993,12 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     if (DADOS.rec) somar(DADOS.rec, "rec");
 
     var out = '<div class="gap"></div><div class="pl-ctx"><div>' +
-      "<h2>Resultado operacional por modalidade — set e out/2026</h2>" +
+      "<h2>Resultado operacional por modalidade — " +
+      esc(rotuloJanela(comps)) + "</h2>" +
       "<span>Receita e custo da MESMA janela, atribuídos pelo centro de custo</span>" +
       "</div></div>";
-    out += '<div class="pl-prem"><b>A janela é setembro e outubro, e só ela</b>' +
+    out += '<div class="pl-prem"><b>A janela é ' +
+      esc(rotuloJanela(comps)) + ', e só ela</b>' +
       "<span>Agosto tem receita consolidada, mas <b>sem abertura de receita por modalidade</b>; a comparação detalhada " +
       "entraria só de um lado e falsearia o resultado. Fica de fora, e aparece como " +
       "N/D. A atribuição é LIDA do nome do centro de custo — <b>nenhum rateio " +
@@ -42963,7 +43119,9 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     visao: visaoV20,
     diagnostico: function () {
       return {
-        janela: COMPS_COMPARAVEIS,
+        janela: janelaComparavel(),
+        obrigatorios: COMPS_OBRIGATORIOS,
+        documentosAusentes: documentosAusentes(),
         receitasLidas: !!(DADOS && DADOS.rec),
         competenciasReceita: (DADOS && DADOS.rec && DADOS.rec.competencias)
           ? Object.keys(DADOS.rec.competencias) : null,
@@ -44531,7 +44689,1006 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
   document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('[data-rhfin="refresh"]');if(t&&sessao()&&ativa())carregar(true);});
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&sessao()&&ativa())carregar(true);});
   setInterval(function(){if(selo&&uid()!==selo)limpar();else if(selo&&ativa()&&cache&&Date.now()-ultima>60000)carregar(true);},500);
-  W.SOGIPA_RH_FIN={podeVer:podeVer,atalho:atalho,render:render,carregar:carregar};
+  W.SOGIPA_RH_FIN={podeVer:podeVer,atalho:atalho,render:render,carregar:carregar,premissaOk:function(){return !!(cache&&cache.premissaOk);}};
+})();
+</script>
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   SOGIPA · V22.6.7 · PESSOAL DE APOIO — VISÃO INSTITUCIONAL E HISTÓRICO
+   ───────────────────────────────────────────────────────────────────────
+   Duas subabas no contexto de Pessoal de Apoio, para que o RH acompanhe o
+   clube inteiro sem perder o módulo próprio de cada gerência.
+
+   AUTORIZAÇÃO
+     Quem decide é o servidor, e só ele. A lista é NOMINAL, numa tabela
+     própria (`pa_2027_rh_visao_autorizados`), e a RPC
+     `pa_2027_rh_inst_autorizado()` é a única fonte da resposta. O contrato
+     de autenticação de `perfis` NÃO foi alterado: nenhuma coluna nova, e o
+     select continua exatamente o da V22.6.5.
+
+     Não há caminho por `pode_administrar`, nem por `acesso_global_leitura`,
+     nem por `acesso_dre_consolidada`. Administrador futuro não herda.
+
+     Esconder a aba não é proteção: se a consulta vazar, o banco recusa.
+     Aqui a aba some apenas para não oferecer o que não há.
+
+     A autorização de LER não é autorização de IMPORTAR, editar salário ou
+     aprovar movimentação. Essas continuam onde estavam.
+
+   O QUE ESTA CAMADA NÃO FAZ
+     Não grava. Não altera permissão. Não toca em matriz, DRE, orçamento,
+     dissídio, rescisão nem aprovação. Não guarda salário em localStorage,
+     em cache público nem no código.
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+  "use strict";
+  var W = window;
+
+  /* ─── autorização: quem responde é o SERVIDOR ───
+     Não há regra de permissão escrita aqui. O painel pergunta uma vez à
+     RPC `pa_2027_rh_inst_autorizado()` e guarda a resposta na sessão.
+
+     NÃO existe caminho por `pode_administrar`: a autorização é nominal, e
+     um administrador futuro não herda esta visão. Também não se deduz de
+     `acesso_global_leitura` nem de `acesso_dre_consolidada` — Alexandre
+     Daré tem as duas e não pode ver isto.
+
+     Enquanto a resposta não chega, `podeVer()` é false: a aba não aparece
+     antes de o servidor autorizar. Não oferecer é melhor que oferecer e
+     recusar.
+
+     A resposta fica presa ao UUID da sessão que perguntou (`AUT.uid`).
+     Autorização não é propriedade do painel aberto: é daquele usuário. Se
+     o uid mudar, a resposta anterior deixa de valer e é preciso perguntar
+     de novo — login novo pergunta de novo, sempre. */
+  var AUT = { respondido: false, ok: false, perguntando: false, uid: null };
+
+  function podeVer() {
+    try {
+      if (!W.SOGIPA_BASES || !W.SOGIPA_BASES.situacaoDaSessao().ok) {
+        return false;
+      }
+      var a = W.AUTH;
+      if (!a || !a.perfil || a.perfil.ativo !== true) { return false; }
+      if (a.sessaoViva && !a.sessaoViva()) { return false; }
+      /* A autorização é daquele uid. Mudou o uid, não vale mais. */
+      var u = uidAtual();
+      if (!u || AUT.uid !== u) { return false; }
+      return AUT.respondido && AUT.ok === true;
+    } catch (e) { return false; }
+  }
+
+  function perguntarAutorizacao() {
+    var uidPedido = uidAtual();
+    /* Sem uid não há a quem autorizar. */
+    if (!uidPedido) { return Promise.resolve(false); }
+    /* Já respondido, mas para OUTRO uid: a resposta não serve. Esquece e
+       pergunta de novo. É isto que garante nova consulta após login. */
+    if (AUT.respondido && AUT.uid !== uidPedido) {
+      esquecer("novo usuario exige nova consulta de autorizacao");
+    }
+    if (AUT.respondido || AUT.perguntando) { return Promise.resolve(AUT.ok); }
+    var S = sb();
+    if (!S || !S.rpc) { return Promise.resolve(false); }
+    AUT.perguntando = true;
+    var selo = E.selo;
+    return S.rpc("pa_2027_rh_inst_autorizado").then(function (r) {
+      AUT.perguntando = false;
+      /* resposta velha: selo trocado OU uid trocado */
+      if (selo !== E.selo || uidAtual() !== uidPedido) {
+        return false;
+      }
+      AUT.uid = uidPedido;
+      AUT.respondido = true;
+      /* Erro NÃO vira autorização, e também não vira negativa definitiva:
+         fica respondido como não, e a próxima sessão pergunta de novo. */
+      AUT.ok = !(r && r.error) && r && r.data === true;
+      return AUT.ok;
+    })["catch"](function () {
+      AUT.perguntando = false;
+      if (uidAtual() !== uidPedido) { return false; }
+      AUT.uid = uidPedido; AUT.respondido = true; AUT.ok = false;
+      return false;
+    });
+  }
+
+  /* ─── estado ───
+     `selo` identifica a sessão de carga. Toda resposta assíncrona traz o
+     selo com que foi pedida e é DESCARTADA se o selo já mudou — é o que
+     impede a resposta de um usuário chegar depois da troca e pintar a tela
+     do seguinte. Trocar de usuário incrementa o selo. */
+  var E = { estado: "vazio", erro: null, quadro: [], resumo: [],
+            historico: [], lidoEm: null, selo: 0, lote: null };
+
+  function novoSelo() { E.selo = (E.selo + 1) % 1000000; return E.selo; }
+
+  /* ─── E É PRIVADO. NADA O DEVOLVE. ───
+     A versão anterior devolvia `E` em todos os caminhos de `carregar()`,
+     inclusive quando `podeVer()` era falso e inclusive no descarte por selo
+     velho. Devolver o objeto por referência entrega nome, cargo e salário
+     de todo o clube a quem chamar — e pior: quem guardou a referência
+     continua vendo o conteúdo antigo depois de a sessão ser invalidada,
+     porque a referência é a mesma. Abortar a gravação e devolver o objeto
+     assim mesmo não protege nada.
+
+     Daqui em diante `carregar()` devolve SOMENTE situação: deu certo ou
+     não, em que estado ficou, e a mensagem do erro quando houve. Nenhum
+     dado pessoal, em nenhum caminho — nem no de sucesso, nem no de erro,
+     nem no de sessão inválida. */
+  function resultado(ok) {
+    return { ok: !!ok, estado: E.estado,
+             erro: E.erro ? (E.erro.message || String(E.erro)) : null };
+  }
+
+  /* O UUID efetivo da sessão. A autorização vale para ESTE uid e para mais
+     nenhum: se o uid mudou, a resposta anterior não vale, mesmo que o selo
+     por acaso coincida. */
+  function uidAtual() {
+    try {
+      var A = W.AUTH;
+      return (A && A.user && A.user.id) ? String(A.user.id) : null;
+    } catch (e) { return null; }
+  }
+
+  /* Sessão válida é sessão viva E do mesmo uid que autorizou. */
+  function sessaoValida() {
+    try {
+      var A = W.AUTH;
+      if (A && A.sessaoViva && !A.sessaoViva()) { return false; }
+    } catch (e) { return false; }
+    var u = uidAtual();
+    if (!u) { return false; }
+    if (AUT.uid !== null && AUT.uid !== u) { return false; }
+    return true;
+  }
+
+  function sb() { try { return W.SB; } catch (e) { return null; } }
+
+  function carregar() {
+    var S = sb();
+    if (!S) { E.estado = "erro"; return Promise.resolve(resultado(false)); }
+    /* Sessão inválida: esquece na hora, não só recusa. Recusar sem limpar
+       deixaria o quadro anterior em memória esperando o próximo render. */
+    if (!sessaoValida()) {
+      esquecer("sessao invalida no inicio da carga");
+      return Promise.resolve(resultado(false));
+    }
+    if (!podeVer()) {
+      esquecer("sem autorizacao no inicio da carga");
+      E.estado = "semAutorizacao";
+      return Promise.resolve(resultado(false));
+    }
+    E.estado = "carregando";
+    var uidPedido = uidAtual();
+    var selo = novoSelo();
+    /* Por RPC, nunca por leitura direta: as tabelas do RH têm RLS ativo e
+       NÃO dão select a `authenticated`, e assim devem continuar. Cada RPC
+       confere a autorização por dentro e devolve só o necessário. */
+    return Promise.all([
+      S.rpc("pa_2027_rh_inst_quadro"),
+      S.rpc("pa_2027_rh_inst_resumo"),
+      S.rpc("pa_2027_rh_inst_historico")
+    ]).then(function (r) {
+      /* Resposta velha, por QUALQUER um dos três motivos: o selo mudou, a
+         sessão caiu, ou o uid trocou. Qualquer um deles invalida — e o
+         descarte devolve situação, nunca o objeto. */
+      if (selo !== E.selo) { return resultado(false); }
+      if (uidAtual() !== uidPedido) {
+        esquecer("resposta de outro usuario");
+        return resultado(false);
+      }
+      if (!sessaoValida() || !podeVer()) {
+        esquecer("resposta apos perda de autorizacao");
+        return resultado(false);
+      }
+      var falhou = r.filter(function (x) { return x && x.error; });
+      if (falhou.length) {
+        E.estado = "erro";
+        E.erro = falhou[0].error;
+        /* Falha de comunicação NÃO é ausência de dado: a tela diz que não
+           conseguiu ler, nunca que o quadro está vazio. */
+        return resultado(false);
+      }
+      E.quadro = r[0].data || [];
+      E.resumo = r[1].data || [];
+      E.historico = r[2].data || [];
+      E.lote = (E.historico.filter(function (h) {
+        return h.situacao && h.situacao !== "publicado"; })[0] || {}).lote_id;
+      E.lidoEm = new Date().toISOString();
+      E.estado = "pronto";
+      return resultado(true);
+    })["catch"](function (e) {
+      /* O caminho de erro é caminho de vazamento como qualquer outro:
+         descarta pelo selo e devolve situação, nunca o objeto. */
+      if (selo !== E.selo) { return resultado(false); }
+      if (uidAtual() !== uidPedido) {
+        esquecer("erro de outro usuario"); return resultado(false);
+      }
+      E.estado = "erro"; E.erro = e; return resultado(false);
+    });
+  }
+
+  /* ─── números ─── */
+  function n(v) {
+    var x = Number(v);
+    return isFinite(x) ? x : 0;
+  }
+  function brl(v) {
+    if (v === null || v === undefined || !isFinite(Number(v))) { return "—"; }
+    return "R$ " + Number(v).toLocaleString("pt-BR",
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  /* ─── CONTADOR NULO NÃO É ZERO ───
+     `h.inclusoes || 0` transformava nulo em zero nos cinco contadores de
+     movimentação. Nulo quer dizer "não registrado"; zero quer dizer
+     "registrado, e não houve nenhuma". Quem lê a tela não tem como
+     distinguir um lote que não registrou movimentações de um lote que não
+     teve movimentação alguma — e a diferença decide se o lote precisa ser
+     reapurado. Zero legítimo continua aparecendo como 0. */
+  function cont(v) {
+    if (v === null || v === undefined || v === "") { return "—"; }
+    return ehNumero(Number(v)) ? String(Number(v)) : "—";
+  }
+  function esc2(s) {
+    return String(s === null || s === undefined ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  /* Soma o que o SERVIDOR devolve, e nada além.
+     A RPC já entrega `adicionais` e `beneficios` agregados, e o centro de
+     custo vem em `cc`. A versão anterior recompunha os adicionais a partir
+     de `quinquenio`, `quebra_caixa`, `plano_saude`… — campos que a RPC NÃO
+     devolve. Em JavaScript, somar campo inexistente não dá erro: dá zero.
+     O resultado era um custo vigente contendo só o salário-base, 2.028,34
+     a menos num quadro de três pessoas, sem nenhum aviso. Recompor o que o
+     servidor já agregou é a maneira mais silenciosa de errar. */
+  function totais() {
+    var t = { pessoas: 0, salario: 0, adicionais: 0, beneficios: 0,
+              gerencias: {}, ccs: 0, semGerencia: 0, semSalario: 0 };
+    var ccs = {};
+    E.quadro.forEach(function (p) {
+      var sal = n(p.salario_base), adc = n(p.adicionais),
+          ben = n(p.beneficios);
+      t.pessoas += 1;
+      t.salario += sal;
+      t.adicionais += adc;
+      t.beneficios += ben;
+      var g = p.gerencia || "(sem gerência)";
+      if (!t.gerencias[g]) {
+        t.gerencias[g] = { pessoas: 0, salario: 0, adicionais: 0,
+                           beneficios: 0, ccs: {} };
+      }
+      var G = t.gerencias[g];
+      G.pessoas += 1;
+      G.salario += sal;
+      G.adicionais += adc;
+      G.beneficios += ben;
+      if (p.cc) { G.ccs[p.cc] = 1; ccs[p.cc] = 1; }
+      /* o próprio servidor já marca estes dois */
+      if (p.sem_gerencia === true || !p.gerencia_id) { t.semGerencia += 1; }
+      if (p.sem_salario === true || !sal) { t.semSalario += 1; }
+    });
+    t.ccs = Object.keys(ccs).length;
+    t.remuneracao = t.salario + t.adicionais;
+    t.mensal = t.remuneracao + t.beneficios;
+    return t;
+  }
+
+  /* ─── OS CINCO CUSTOS, QUE NÃO SÃO O MESMO NÚMERO ───
+     Misturá-los é a maneira mais fácil de apresentar um custo anual que
+     não existe. Aqui cada um tem nome e origem próprios:
+
+       1 vigente      — o que o quadro ATUAL custa hoje: remuneração +
+                        benefícios, direto da publicação vigente
+       2 antesEncargos— o mesmo número, dito pelo que ele é: PARCIAL,
+                        porque encargos ainda não entraram
+       3 orcamentario — o custo mensal do orçamento, com encargos, vindo do
+                        MOTOR (`totaisSogipa`), nunca calculado aqui
+       4 anual        — a soma da CURVA de 12 meses do motor, que já
+                        carrega provisões, dissídio por competência,
+                        movimentações, turnover e rescisões aprovadas.
+                        NUNCA mensal × 12: isso ignoraria tudo isso e
+                        trataria dezembro como janeiro
+       5 aprovado     — o orçamento originalmente aprovado, da matriz
+
+     O que o motor não der fica ausente e a tela declara. Esta camada não
+     inventa percentual de encargo nem de provisão. */
+  /* ─── A PROJEÇÃO SAI DO MOTOR JÁ VALIDADO, COM O PORTÃO DELE ───
+     A versão anterior somava `curvaSogipa()` crua. Isso ignora tudo o que
+     a metodologia de `proje2027()` exige antes de considerar a curva
+     utilizável: derivação conferida, turnover somado por competência e
+     conciliação com `t.projetado`. Somar os doze meses sem esses passos
+     devolve um número com cara de projeção que a Aba Custos de Pessoal
+     NÃO reconheceria.
+
+     Aqui a metodologia é a mesma, lendo os mesmos objetos públicos:
+     `PESSOAL.totaisSogipa()`, `DERIVACAO_V152.derivar()`,
+     `PESSOAL.curvaSogipa()`, `PESSOAL.turnoverTot()` e `SBDATA`. Nenhuma
+     fórmula paralela, e nenhum passo pulado. */
+  var TOL = 0.05;
+
+  /* ─── NÚMERO É NÚMERO ───
+     O painel usa, no mesmo lugar, um PREDICADO ESTRITO:
+
+       function num(v){ return typeof v === 'number' && Number.isFinite(v); }
+       function validoNumero(n){ return typeof n === "number" && Number.isFinite(n); }
+
+     A versão anterior desta camada usava `isFinite(Number(v))`, que é
+     coerção, não verificação. A diferença é inteira:
+
+       Number(null) === 0      → aceito como número
+       Number("")   === 0      → aceito como número
+       Number("123") === 123   → string aceita como número
+
+     Ou seja: curva com mês nulo, vazio ou em texto passava, e o mês virava
+     zero na soma — dezembro ausente contava como dezembro de custo zero.
+     Agora vale o mesmo predicado do painel, e nada mais. */
+  function ehNumero(v) { return typeof v === "number" && isFinite(v); }
+  /* contagem de pessoas é inteiro: 246,5 integrado não existe */
+  function ehInteiro(v) { return ehNumero(v) && Math.floor(v) === v; }
+  function nnum(v) { return ehNumero(v) ? v : 0; }
+  function soma12(a) {
+    return (a || []).reduce(function (s, v) { return s + nnum(v); }, 0);
+  }
+
+  function projecaoDoMotor() {
+    try {
+      var P = W.PESSOAL, D = W.SBDATA, der = W.DERIVACAO_V152;
+      if (!P || !P.totaisSogipa || !P.curvaSogipa || !der || !der.derivar) {
+        return { ok: false, motivo: "motor ou derivacao ausente" };
+      }
+      /* ─── O PORTÃO É ESTRITO, COMO O DO MOTOR ───
+         A versão anterior condicionava duas exigências:
+
+           if (D.origemDados && D.origemDados !== "...")      ← frouxo
+           if (D.principais && D.integrados < D.principais)   ← frouxo
+
+         Com isso, base SEM `origemDados` e SEM `principais` passava — e é
+         justamente a base que ainda não foi carregada. A exigência virava
+         "se você declarar a origem, ela tem de estar certa", quando o que
+         o motor exige é "declare a origem certa".
+
+         `proje2027()` e `cobertura()` fazem o teste direto, sem guarda:
+         ausente reprova igual a divergente. É o que vale aqui. */
+      if (!D || D.estado !== "pronto") {
+        return { ok: false, motivo: "base do quadro nao esta pronta" };
+      }
+      if (D.origemDados !== "pa_2027_rh_minha_equipe") {
+        return { ok: false, motivo: "origem dos dados nao e a folha " +
+                 "institucional completa",
+                 origem: D.origemDados || null };
+      }
+      /* ─── NÚMERO VÁLIDO, INTEIRO E POSITIVO ───
+         Aqui eu repeti, uma função adiante, a armadilha que acabara de
+         documentar. `nnum` devolve 0 para o que não é número, então:
+
+           D.principais = "247"  ->  !"247" e falso, passa
+           D.integrados = null   ->  nnum(null) = 0
+           nnum("247")           ->  0, porque "247" e string
+           0 < 0                 ->  falso, PASSA
+
+         Base com `principais` em texto e `integrados` nulo atravessava o
+         portão inteiro. Agora os dois precisam ser número de verdade,
+         inteiro, e `principais` precisa ser positivo — quadro de zero
+         pessoa não é quadro integrado, é quadro vazio. */
+      if (!ehInteiro(D.principais) || D.principais <= 0) {
+        return { ok: false, motivo: "principais invalido",
+                 principais: ehNumero(D.principais) ? D.principais : null };
+      }
+      if (!ehInteiro(D.integrados) || D.integrados < 0) {
+        return { ok: false, motivo: "integrados invalido",
+                 integrados: ehNumero(D.integrados) ? D.integrados : null };
+      }
+      if (D.integrados < D.principais) {
+        return { ok: false, motivo: "integracao incompleta",
+                 integrados: D.integrados, principais: D.principais };
+      }
+      if ((D.naoAlocados || []).length) {
+        return { ok: false, motivo: "ha matriculas sem integracao",
+                 naoAlocados: (D.naoAlocados || []).length };
+      }
+      /* ─── PREMISSAS: AGORA O PRÓPRIO `cache.premissaOk` ───
+         `proje2027()` abre com `if(!cache||!cache.premissaOk)return null;`.
+         Na versão anterior eu não conseguia ler esse `cache`, que é privado
+         do módulo financeiro, e verifiquei por indício — premissas
+         confirmadas com origem na matriz. Indício não é contrato.
+
+         O módulo passou a expor um acessor SOMENTE-LEITURA do mesmo `cache`
+         que o original consulta (`SOGIPA_RH_FIN.premissaOk()`). Não é
+         caminho paralelo: é a MESMA fonte, lida pelo mesmo lugar. O acessor
+         devolve um booleano e nada mais — nenhum valor financeiro sai por
+         ele.
+
+         Ausente reprova: módulo não carregado, acessor inexistente ou
+         premissa não confirmada, todos recusam. */
+      var F = W.SOGIPA_RH_FIN;
+      if (!F || typeof F.premissaOk !== "function") {
+        return { ok: false, motivo: "modulo de premissas indisponivel" };
+      }
+      if (F.premissaOk() !== true) {
+        return { ok: false, motivo: "premissas do motor nao validadas" };
+      }
+      var t = P.totaisSogipa(), d = der.derivar();
+      var c = (P.curvaSogipa() || []).slice();
+      if (c.length !== 12 || !c.every(ehNumero)) {
+        return { ok: false, motivo: "curva de 12 meses indisponivel",
+                 meses: c.length,
+                 naoNumericos: c.filter(function (v) {
+                   return !ehNumero(v); }).length };
+      }
+      if (!d || d.ok !== true) {
+        return { ok: false, motivo: "derivacao nao conferida" };
+      }
+      if (!nnum(t.projetado)) {
+        return { ok: false, motivo: "projetado ausente no motor" };
+      }
+      /* Conciliação com `t.projetado`: sem ela a curva não se apresenta. */
+      if (Math.abs(nnum(d.soma) - nnum(t.projetado)) > TOL) {
+        return { ok: false, motivo: "derivacao nao concilia com projetado",
+                 derivacao: nnum(d.soma), projetado: nnum(t.projetado) };
+      }
+      /* Turnover entra POR COMPETÊNCIA, mês a mês — não como total. */
+      var ruim = false;
+      try {
+        ((P.PES && P.PES.gerencias) || []).filter(function (g) {
+          return !g.semMatriz;
+        }).forEach(function (g) {
+          var x = P.turnoverTot(g);
+          if (x && x.mes) {
+            x.mes.forEach(function (v, i) {
+              /* mês de turnover não numérico NÃO vira zero silencioso */
+              if (!ehNumero(v)) { ruim = true; return; }
+              c[i] += v;
+            });
+          }
+        });
+      } catch (e) {
+        return { ok: false, motivo: "turnover indisponivel" };
+      }
+      if (ruim) {
+        return { ok: false, motivo: "turnover com mes nao numerico" };
+      }
+      /* ─── CURVA DIVERGENTE REPROVA, NÃO "APROVA SEM CONCILIAR" ───
+         A versão anterior devolvia `ok: true` com `conciliada: false` e
+         deixava a cobertura institucional passar. Reproduzido: projetado
+         1.200 contra curva de 1.080 — os itens 3 e 4 apareciam, com uma
+         curva que não fecha com o próprio projetado do motor.
+
+         `ok` passou a significar uma coisa só: a projeção é utilizável.
+         Curva que não concilia NÃO é utilizável, e o resíduo de 120 não é
+         detalhe de apresentação — é a prova de que a soma dos doze meses
+         não é o total que o motor projeta. */
+      var dif = nnum(t.projetado) - soma12(c);
+      if (Math.abs(dif) > TOL) {
+        return { ok: false, motivo: "curva nao concilia com o projetado",
+                 projetado: nnum(t.projetado), curvaSoma: soma12(c),
+                 semCompetencia: dif, conciliada: false };
+      }
+      return { ok: true,
+               total: nnum(t.projetado),
+               curva: c,
+               semCompetencia: dif,
+               conciliada: true };
+    } catch (e) { return { ok: false, motivo: "falha ao projetar" }; }
+  }
+
+  function doMotor() {
+    try {
+      var P = W.PESSOAL;
+      if (!P || !P.totaisSogipa) { return null; }
+      var t = P.totaisSogipa();
+      var pj = projecaoDoMotor();
+      var curva = (pj.ok && pj.conciliada) ? soma12(pj.curva) : null;
+      return { encargos: t.encargos, provisoes: t.provisoes,
+               mensal: t.mensal, base: t.base, pessoas: t.pessoas,
+               projecao: pj,
+               anualCurva: curva,
+               dissidio: (function () {
+                 try {
+                   return P.dissidioAtivo && P.dissidioAtivo()
+                     ? P.rotuloDissidio() : null;
+                 } catch (e) { return null; }
+               })() };
+    } catch (e) { return null; }
+  }
+
+  /* ─── O MOTOR COBRE O CLUBE INTEIRO, OU NÃO SE APRESENTA O TOTAL ───
+     O motor pode estar carregado com uma parte do quadro — a área de um
+     gestor, por exemplo. Apresentar isso como "custo institucional" seria
+     chamar de total do clube uma consolidação parcial.
+
+     A conferência compara as pessoas que o motor conhece com as que o
+     quadro vigente tem. Divergiu, os itens 3 e 4 NÃO são apresentados
+     como institucionais, e a tela diz por quê. */
+  /* A IGUALDADE DE PESSOAS, SOZINHA, NÃO COMPROVA COBERTURA.
+     Dois conjuntos podem ter o mesmo tamanho e não serem o mesmo conjunto:
+     uma admissão e uma rescisão no mesmo mês mantêm a contagem e trocam as
+     pessoas. Por isso a contagem é apenas a PRIMEIRA condição; a prova de
+     cobertura é o portão do próprio motor — origem dos dados, integração
+     completa, nenhum centro não alocado, derivação conferida e conciliação
+     com `t.projetado`. Sem ele, a contagem não vale como evidência. */
+  function coberturaDoMotor() {
+    var M = doMotor();
+    if (!M) { return { ok: false, motivo: "motor nao carregado" }; }
+    var noQuadro = E.quadro.length;
+    var noMotor = Number(M.pessoas);
+    if (!isFinite(noMotor) || !noQuadro) {
+      return { ok: false, motivo: "contagem indisponivel",
+               motor: noMotor, quadro: noQuadro };
+    }
+    if (noMotor !== noQuadro) {
+      return { ok: false, motivo: "cobertura parcial",
+               motor: noMotor, quadro: noQuadro };
+    }
+    var pj = M.projecao || { ok: false, motivo: "projecao ausente" };
+    if (!pj.ok) {
+      /* Repassa o DETALHE do motivo, não só o motivo. A versão anterior
+         devolvia apenas `motivo`, e a tela escrevia "Há matrículas sem
+         integração (undefined de undefined)" e "A derivação soma — e o
+         motor projeta —": a explicação existia, os números dela não
+         chegavam. Explicação com buraco é pior que explicação nenhuma,
+         porque parece completa. */
+      var r = { ok: false, motivo: pj.motivo, contagemConfere: true,
+                motor: noMotor, quadro: noQuadro };
+      ["origem", "integrados", "principais", "naoAlocados", "derivacao",
+       "projetado", "meses", "naoNumericos", "premissas",
+       "confirmadasDaMatriz", "curvaSoma", "semCompetencia"]
+        .forEach(function (k) {
+        if (pj[k] !== undefined) { r[k] = pj[k]; }
+      });
+      return r;
+    }
+    return { ok: true, motor: noMotor, quadro: noQuadro,
+             conciliada: pj.conciliada === true };
+  }
+
+  /* ─── O ORÇAMENTO APROVADO NÃO SE SIMULA ───
+     A versão anterior somava `cc.orcadoAprovado`. Essa propriedade NÃO
+     existe no painel: as três ocorrências dela estavam todas dentro desta
+     camada. Em JavaScript, ler propriedade inexistente não dá erro — dá
+     `undefined`, e o teste `!== undefined` simplesmente nunca passava.
+     O resultado era sempre `null`, por acidente e não por projeto: se um
+     dia alguém criasse uma propriedade com esse nome, a tela passaria a
+     exibir uma soma inventada como "orçamento aprovado".
+
+     Enquanto não houver no painel uma fonte declarada do orçamento
+     originalmente aprovado do pessoal, este item fica ausente e a tela diz
+     que está ausente. Não se simula com o que estiver à mão. */
+  function aprovado() {
+    return null;   /* ausente por falta de fonte, não por falha de leitura */
+  }
+
+  /* ─── Visão Institucional ─── */
+  function telaInstitucional() {
+    if (!podeVer()) { return aviso("Esta visão é restrita."); }
+    if (E.estado === "carregando") { return aviso("Carregando o quadro institucional…"); }
+    if (E.estado === "semAutorizacao") { return aviso("O seu perfil não está autorizado a esta visão."); }
+    if (E.estado === "erro") {
+      return aviso("Não foi possível ler o quadro institucional. " +
+        "Isto é falha de leitura, não ausência de funcionário — " +
+        "tente novamente.");
+    }
+    if (E.estado !== "pronto") {
+      return aviso("O quadro institucional ainda não foi carregado.");
+    }
+    if (!E.quadro.length) {
+      return aviso("A consulta respondeu sem nenhum registro. " +
+        "Antes de concluir que o quadro está vazio, confirme se o lote " +
+        "mais recente foi publicado.");
+    }
+
+    var t = totais();
+    var M = doMotor();
+    var out = "";
+
+    /* cartões de topo */
+    out += '<div class="kpis">' +
+      kpi("Funcionários ativos", String(t.pessoas)) +
+      kpi("Gerências", String(Object.keys(t.gerencias).length)) +
+      kpi("Centros de custo", String(t.ccs)) +
+      kpi("Remuneração mensal", brl(t.remuneracao)) +
+      kpi("Benefícios mensais", brl(t.beneficios)) +
+      kpi("Custo mensal", brl(t.mensal)) +
+      '</div>';
+
+    /* ─── os cinco custos, cada um com o seu nome ─── */
+    var apr = aprovado();
+    var cob = coberturaDoMotor();
+    out += '<div class="kpis">' +
+      kpi("1 · Custo vigente do quadro", brl(t.mensal)) +
+      kpi("2 · Parcial, antes dos encargos", brl(t.mensal)) +
+      kpi("3 · Custo orçamentário mensal",
+          cob.ok && M ? brl(M.mensal) : "—") +
+      kpi("4 · Custo anual projetado",
+          cob.ok && M && M.anualCurva !== null ? brl(M.anualCurva) : "—") +
+      kpi("5 · Orçamento aprovado", apr === null ? "—" : brl(apr)) +
+      '</div>';
+    /* Item que não aparece tem de dizer por que não aparece. O bloco já
+       existia para um motivo só; agora alcança todos os do portão, porque
+       "—" sem explicação é informação ausente apresentada como silêncio. */
+    if (!cob.ok) {
+      var porque;
+      if (cob.motivo === "cobertura parcial") {
+        porque = "O motor está carregado com " + cob.motor +
+          " pessoa(s) e o quadro vigente tem " + cob.quadro +
+          ". Uma consolidação parcial apresentada como custo institucional " +
+          "seria chamar de total do clube o que é a soma de uma parte.";
+      } else if (cob.motivo === "origem dos dados nao e a folha " +
+                 "institucional completa") {
+        porque = "A sessão não recebeu a folha institucional completa do " +
+          "RH. O custo institucional exige a visão global, não a área de " +
+          "um gestor.";
+      } else if (cob.motivo === "curva nao concilia com o projetado") {
+        porque = "A soma dos doze meses da curva dá " +
+          brl(cob.curvaSoma) + " e o motor projeta " + brl(cob.projetado) +
+          " — diferença de " + brl(cob.semCompetencia) + ". Enquanto a " +
+          "curva não fechar com o próprio projetado, não há custo anual " +
+          "para apresentar.";
+      } else if (cob.motivo === "principais invalido") {
+        porque = "A base não declara quantas matrículas principais existem, " +
+          "ou declara num formato que não é número inteiro positivo. Sem " +
+          "isso não há como saber se a integração cobriu o quadro.";
+      } else if (cob.motivo === "integrados invalido") {
+        porque = "A base não declara quantas matrículas foram integradas, " +
+          "ou declara num formato que não é número inteiro. Ausente não " +
+          "conta como zero.";
+      } else if (cob.motivo === "integracao incompleta") {
+        porque = "Há matrículas sem integração" +
+          (cob.integrados !== null && cob.principais !== null
+            ? " (" + cob.integrados + " de " + cob.principais + ")" : "") +
+          ". Confirme a carga completa antes de ler o custo institucional.";
+      } else if (cob.motivo === "ha matriculas sem integracao") {
+        porque = "Há " + cob.naoAlocados + " centro(s) de custo não " +
+          "alocado(s). Enquanto houver, a soma não cobre o clube inteiro.";
+      } else if (cob.motivo === "premissas do motor nao validadas") {
+        porque = "As premissas do motor de projeção 2027 ainda não foram " +
+          "validadas nesta sessão. Sem elas, encargos e provisões não têm " +
+          "origem declarada.";
+      } else if (cob.motivo === "modulo de premissas indisponivel") {
+        porque = "O módulo que valida as premissas do motor não está " +
+          "disponível nesta sessão, então não há como confirmar a origem " +
+          "dos encargos e provisões.";
+      } else if (cob.motivo === "curva de 12 meses indisponivel") {
+        porque = "A curva de doze meses não está utilizável. Mês ausente, " +
+          "vazio ou em texto NÃO é mês de custo zero, e não entra na soma.";
+      } else if (cob.motivo === "derivacao nao concilia com projetado") {
+        porque = "A derivação soma " + brl(cob.derivacao) + " e o motor " +
+          "projeta " + brl(cob.projetado) + ". Enquanto as duas não " +
+          "conciliarem, a projeção não se apresenta.";
+      } else {
+        porque = "O motor não atende às condições de cobertura (" +
+          esc2(cob.motivo || "motivo não informado") + ").";
+      }
+      out += '<div class="pl-ctx"><b>Os itens 3 e 4 não são ' +
+        'apresentados.</b> ' + porque + ' Os itens 1 e 2 continuam ' +
+        'válidos: eles vêm do próprio quadro.</div>';
+    }
+    out += '<div class="kpis">' +
+      kpi("Encargos (motor)", cob.ok && M ? brl(M.encargos) : "—") +
+      kpi("Provisões (motor)", cob.ok && M ? brl(M.provisoes) : "—") +
+      kpi("Dissídio na premissa", M && M.dissidio ? esc2(M.dissidio) : "—") +
+      kpi("Cobertura do motor",
+          cob.motor === undefined ? "—"
+            : (cob.motor + " de " + cob.quadro)) +
+      '</div>';
+
+    out += '<div class="pl-ctx"><b>Os cinco não são o mesmo número.</b> ' +
+      'O <b>1</b> e o <b>2</b> são a mesma conta, e por isso o 2 declara o ' +
+      'que ela é: remuneração mais benefícios da publicação vigente, ' +
+      '<b>sem encargos</b>. O <b>3</b> vem do motor, já com encargos. O ' +
+      '<b>4</b> é a soma da curva de doze meses do motor — que carrega ' +
+      'provisões, dissídio por competência, movimentações, turnover e ' +
+      'rescisões aprovadas —, e <b>não</b> é o mensal multiplicado por ' +
+      'doze: multiplicar trataria dezembro como janeiro e ignoraria tudo ' +
+      'isso. O <b>5</b> é o orçamento originalmente aprovado, para ' +
+      'comparação.</div>';
+    if (!M) {
+      out += '<div class="pl-ctx">Os itens 3 e 4 estão ausentes porque o ' +
+        'motor de pessoal não está carregado nesta sessão. <b>Não foram ' +
+        'substituídos por estimativa</b>: o custo anual não é apresentado ' +
+        'sem os encargos e as provisões que só o motor calcula.</div>';
+    }
+    if (apr === null) {
+      out += '<div class="pl-ctx">O orçamento aprovado não está disponível ' +
+        'nesta sessão, então a comparação do item 5 fica em aberto.</div>';
+    }
+
+    /* distribuição por gerência */
+    var linhas = Object.keys(t.gerencias).sort().map(function (g) {
+      var G = t.gerencias[g];
+      var mensal = G.salario + G.adicionais + G.beneficios;
+      return "<tr><td>" + esc2(g) + "</td>" +
+        '<td class="num">' + G.pessoas + "</td>" +
+        '<td class="num">' + Object.keys(G.ccs).length + "</td>" +
+        '<td class="num">' + brl(G.salario) + "</td>" +
+        '<td class="num">' + brl(G.adicionais) + "</td>" +
+        '<td class="num">' + brl(G.beneficios) + "</td>" +
+        '<td class="num"><b>' + brl(mensal) + "</b></td>" +
+        '<td class="num">' + (t.mensal ? (mensal / t.mensal * 100).toFixed(1) +
+          "%" : "—") + "</td></tr>";
+    }).join("");
+    out += card("Distribuição por gerência",
+      Object.keys(t.gerencias).length + " gerências · " + t.ccs +
+      " centros de custo",
+      '<div class="card-pad"><table class="tb"><thead><tr>' +
+      "<th>Gerência</th><th>Pessoas</th><th>CCs</th><th>Salário-base</th>" +
+      "<th>Adicionais</th><th>Benefícios</th><th>Custo mensal</th>" +
+      "<th>% do total</th></tr></thead><tbody>" + linhas +
+      "</tbody></table></div>");
+
+    /* o que exige atenção — sem esconder diferença */
+    var at = [];
+    if (t.semGerencia) {
+      at.push(t.semGerencia + " registro(s) sem gerência definida, somando " +
+        brl(E.quadro.filter(function (p) { return !p.gerencia_id; })
+          .reduce(function (s, p) { return s + n(p.vt) + n(p.alimentacao) +
+            n(p.odontologico) + n(p.plano_saude) + n(p.seguro); }, 0)) +
+        " de benefícios. Custo sem lotação não entra em centro de custo " +
+        "nenhum.");
+    }
+    if (t.semSalario) {
+      at.push(t.semSalario + " registro(s) com salário-base ausente ou zero. " +
+        "Ausência não é zero: confirme se são afastamentos antes de " +
+        "projetar o custo anual.");
+    }
+    if (at.length) {
+      out += card("Exigem atenção", "nenhum número foi ajustado para fechar",
+        '<div class="card-pad"><ul><li>' + at.map(esc2).join("</li><li>") +
+        "</li></ul></div>");
+    }
+
+    out += '<div class="pl-ctx">Leitura de ' +
+      (E.lidoEm ? esc2(E.lidoEm.slice(0, 16).replace("T", " ")) : "—") +
+      ". Fonte: vistas institucionais do Supabase, com autorização " +
+      "conferida no servidor.</div>";
+    return out;
+  }
+
+  /* ─── Histórico de Atualizações ─── */
+  function telaHistorico() {
+    if (!podeVer()) { return aviso("Esta visão é restrita."); }
+    if (E.estado === "erro") {
+      return aviso("Não foi possível ler o histórico de atualizações.");
+    }
+    if (E.estado !== "pronto") {
+      return aviso("O histórico ainda não foi carregado.");
+    }
+    if (!E.historico.length) {
+      return aviso("Nenhum lote de atualização registrado até agora. " +
+        "O histórico começa no primeiro lote importado — não há histórico " +
+        "anterior inventado.");
+    }
+
+    var linhas = E.historico.slice().sort(function (a, b) {
+      return String(b.importado_em || "").localeCompare(
+             String(a.importado_em || ""));
+    }).map(function (h) {
+      var dif = (h.valor_depois === null || h.valor_antes === null) ? null
+        : n(h.valor_depois) - n(h.valor_antes);
+      return "<tr>" +
+        "<td>" + esc2(h.lote_id === null || h.lote_id === undefined
+          ? "—" : h.lote_id) + "</td>" +
+        "<td>" + esc2(String(h.data_referencia || "").slice(0, 10)) + "</td>" +
+        "<td>" + esc2(String(h.importado_em || "").slice(0, 16)
+          .replace("T", " ")) + "</td>" +
+        "<td>" + esc2(h.origem || "—") + "</td>" +
+        '<td class="num">' + (h.quadro_antes === null ? "—" : h.quadro_antes) +
+          " → " + (h.quadro_depois === null ? "—" : h.quadro_depois) + "</td>" +
+        '<td class="num">' + cont(h.inclusoes) + " / " + cont(h.retiradas) +
+          " / " + cont(h.transferencias) + "</td>" +
+        '<td class="num">' + cont(h.alteracoes_salariais) + " / " +
+          cont(h.alteracoes_beneficios) + "</td>" +
+        '<td class="num">' + brl(h.valor_antes) + "</td>" +
+        '<td class="num">' + brl(h.valor_depois) + "</td>" +
+        '<td class="num">' + (dif === null ? "—" : brl(dif)) + "</td>" +
+        "<td>" + esc2(h.situacao || "—") +
+          (n(h.linhas_com_problema)
+            ? ' <b title="linhas com problema">· ' +
+              h.linhas_com_problema + " com problema</b>" : "") + "</td>" +
+        "<td>" + (h.publicada_em
+          ? esc2(String(h.publicada_em).slice(0, 10)) + " · " +
+            (h.registros_publicados === null ||
+             h.registros_publicados === undefined
+              ? "—" : h.registros_publicados + " reg.")
+          : "<b>não publicado</b>") + "</td>" +
+        "</tr>";
+    }).join("");
+
+    return card("Histórico de atualizações do quadro",
+      E.historico.length + " lote(s) registrado(s)",
+      '<div class="card-pad"><table class="tb"><thead><tr>' +
+      "<th>Lote</th><th>Referência</th><th>Importado em</th>" +
+      "<th>Origem</th><th>Quadro</th>" +
+      "<th>Incl. / Ret. / Transf.</th><th>Alt. sal. / ben.</th>" +
+      "<th>Valor anterior</th><th>Valor atualizado</th>" +
+      "<th>Diferença mensal</th>" +
+      "<th>Situação</th><th>Publicação</th>" +
+      "</tr></thead><tbody>" + linhas + "</tbody></table></div>") +
+      '<div class="pl-ctx">Cada linha é um lote efetivamente registrado, ' +
+      'com os campos que o servidor devolve. Onde o servidor não tem o ' +
+      'dado, aparece <b>—</b>: ausência não é zero, e histórico não se ' +
+      'inventa. Lote com linhas marcadas como problema aparece assinalado: ' +
+      'pendência não é importação concluída.</div>';
+  }
+
+  /* ─── auxiliares de render, no estilo da casa ─── */
+  function kpi(rot, val) {
+    return '<div class="kpi"><div class="kpi-r">' + esc2(rot) +
+      '</div><div class="kpi-v">' + val + "</div></div>";
+  }
+  function card(titulo, meta, corpo) {
+    try {
+      if (typeof W.card === "function") { return W.card(titulo, meta, corpo); }
+    } catch (e) {}
+    return '<section class="card anim"><div class="card-head"><h3>' +
+      esc2(titulo) + "</h3>" + (meta ? '<div class="card-meta">' +
+      esc2(meta) + "</div>" : "") + "</div>" + corpo + "</section>";
+  }
+  function aviso(txt) {
+    return '<section class="card anim"><div class="card-pad">' +
+      esc2(txt) + "</div></section>";
+  }
+
+  /* ─── A MEMÓRIA NÃO SOBREVIVE À SESSÃO ───
+     Nome, cargo e salário individual ficam só em memória, e saem assim que
+     a sessão termina — logout, expiração ou troca de usuário. A troca de
+     usuário é o caso mais perigoso: sem limpar, o próximo veria o quadro do
+     anterior. Por isso a autorização também é zerada e perguntada de novo
+     ao servidor: autorização de um usuário não vale para o seguinte. */
+  function esquecer(motivo) {
+    novoSelo();            /* invalida qualquer resposta em voo */
+    E.quadro = [];
+    E.resumo = [];
+    E.historico = [];
+    E.lote = null;
+    E.lidoEm = null;
+    E.erro = null;
+    E.estado = "vazio";
+    AUT.respondido = false;
+    AUT.ok = false;
+    AUT.perguntando = false;
+    AUT.uid = null;        /* a próxima sessão pergunta de novo */
+    return { esquecido: true, motivo: motivo || null };
+  }
+
+  function ligarLimpeza() {
+    try {
+      /* 1 · o próprio esquecimento das bases do painel */
+      var B = W.SOGIPA_BASES;
+      if (B && typeof B.esquecer === "function" && !B.__rhInst) {
+        B.__rhInst = true;
+        var esq0 = B.esquecer;
+        B.esquecer = function (motivo) {
+          esquecer(motivo);
+          return esq0.apply(this, arguments);
+        };
+      }
+      /* 2 · os eventos de autenticação do Supabase */
+      var S = sb();
+      if (S && S.auth && S.auth.onAuthStateChange && !W.__rhInstAuth) {
+        W.__rhInstAuth = true;
+        S.auth.onAuthStateChange(function (ev) {
+          if (ev === "SIGNED_OUT" || ev === "SIGNED_IN" ||
+              ev === "USER_UPDATED" || ev === "TOKEN_REFRESHED") {
+            /* SIGNED_IN também limpa: é a troca de usuário. */
+            if (ev !== "TOKEN_REFRESHED") { esquecer("auth:" + ev); }
+          }
+        });
+      }
+    } catch (e) {}
+  }
+
+  /* ─── exposição ─── */
+  W.SOGIPA_RH_INST = {
+    esquecer: esquecer,
+    perguntarAutorizacao: perguntarAutorizacao,
+    podeVer: podeVer,
+    carregar: carregar,
+    estado: function () { return E.estado; },
+    /* `dados()` FOI REMOVIDO. Ele devolvia a referência viva do estado —
+       nome, cargo e salário individual de todo o clube — a qualquer
+       script da página, sem passar pela autorização. Era exposição direta
+       do estado financeiro. Quem precisa de número agora pede `resumo()`,
+       que devolve cópia agregada e só a quem está autorizado. */
+    resumo: function () {
+      if (!podeVer()) { return null; }
+      var t = totais();
+      return { pessoas: t.pessoas, ccs: t.ccs,
+               gerencias: Object.keys(t.gerencias).length,
+               remuneracao: t.remuneracao, beneficios: t.beneficios,
+               mensal: t.mensal, semGerencia: t.semGerencia,
+               semSalario: t.semSalario };
+    },
+    telaInstitucional: telaInstitucional,
+    telaHistorico: telaHistorico,
+    /* diagnóstico só conta QUANTOS, nunca quem nem quanto */
+    diagnostico: function () {
+      return { podeVer: podeVer(), estado: E.estado, selo: E.selo,
+               quadro: E.quadro.length, resumo: E.resumo.length,
+               historico: E.historico.length, lidoEm: E.lidoEm };
+    }
+  };
+
+  /* ─── as duas subabas entram na navegação do RH ───
+     Invólucro no `abasDe` EXPORTADO: o manipulador de clique usa o
+     exportado, e o local chama o `abasDe` local. Envolver só o local
+     não funcionaria — foi exatamente a armadilha do dissídio. */
+  var SUB = [{ id: "institucional", nome: "Visão Institucional" },
+             { id: "historico-rh", nome: "Histórico de Atualizações" }];
+
+  function instalar() {
+    var V = W.PESSOAL_VIEW;
+    if (!V || V.__v2267) { return; }
+    V.__v2267 = true;
+
+    if (typeof V.abasDe === "function") {
+      var abasDe0 = V.abasDe;
+      V.abasDe = function (g) {
+        var r = abasDe0.apply(this, arguments) || [];
+        try {
+          if (g && g.nome === "RH" && podeVer()) { return r.concat(SUB); }
+        } catch (e) {}
+        return r;
+      };
+    }
+    if (typeof V.abaValida === "function") {
+      var valida0 = V.abaValida;
+      V.abaValida = function (g, pedida) {
+        try {
+          if (g && g.nome === "RH" && podeVer() &&
+              (pedida === "institucional" || pedida === "historico-rh")) {
+            return pedida;
+          }
+        } catch (e) {}
+        return valida0.apply(this, arguments);
+      };
+    }
+    if (typeof V.render === "function") {
+      var render0 = V.render;
+      V.render = function () {
+        try {
+          var S = W.APP && W.APP.state;
+          var pedida = S && (S.pAba || S.aba);
+          if ((pedida === "institucional" || pedida === "historico-rh") &&
+              podeVer()) {
+                    /* sessão caiu entre a carga e o render: nada a mostrar */
+              if (!W.SOGIPA_BASES.situacaoDaSessao().ok) {
+                esquecer("sessao encerrada");
+                return aviso("A sessão foi encerrada.");
+              }
+            if (E.estado === "vazio") { carregar().then(function () {
+              try { W.APP.render(); } catch (e) {} }); }
+            return pedida === "institucional"
+              ? telaInstitucional() : telaHistorico();
+          }
+        } catch (e) {}
+        return render0.apply(this, arguments);
+      };
+    }
+  }
+
+  function arrancar() {
+    instalar();
+    ligarLimpeza();
+    /* Pergunta a autorização assim que houver sessão. Enquanto não houver,
+       tenta de novo: a resposta precisa vir do servidor antes de a aba
+       existir. */
+    var tentativas = 0;
+    (function perguntar() {
+      tentativas += 1;
+      try {
+        if (W.SOGIPA_BASES && W.SOGIPA_BASES.situacaoDaSessao().ok) {
+          perguntarAutorizacao().then(function () {
+            try { if (W.APP && W.APP.render) { W.APP.render(); } } catch (e) {}
+          });
+          return;
+        }
+      } catch (e) {}
+      if (tentativas < 20) { setTimeout(perguntar, 600); }
+    })();
+  }
+  if (W.PESSOAL_VIEW) { arrancar(); }
+  else { W.addEventListener("load", arrancar); setTimeout(arrancar, 1200); }
 })();
 </script>
 </body></html>
