@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- V22.6.12-HF3 | 29/12/2026 | Historico RH responsivo por lote. HF1 e HF2 preservadas. -->
 <!-- V22.6.12-HF2 | 29/12/2026 | Apresentacao da Visao Institucional RH; HF1 integralmente preservada; sem alteracao de dados ou permissoes. -->
 <!-- V22.6.12-HF1 | 29/12/2026 | Nova solicitacao: cargo e custo sincronizados com o colaborador selecionado; sem alteracao do motor ou do banco. -->
 <!-- SOGIPA 2027 | V22.6.5 DISSIDIO E REAJUSTES - CUSTOS RH - PROTECAO CONTRA DUPLICIDADE | base 5eee9b1fca7061f673536b50d586711f | subaba no RH com permissao propria pode_dissidio | simulacao nao grava | aprovacao pela RPC, validada no servidor | historico e notificacao a Controladoria -->
@@ -2215,6 +2216,45 @@ tr.hoverable:hover>td{background:rgba(61,123,255,.06);}
 @media(max-width:1150px){.rhinst .ri-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rhinst .ri-detail-grid>.ri-panel:last-child{grid-column:1/-1}}
 @media(max-width:900px){.rhinst .ri-hero-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rhinst .ri-hero.ri-annual{grid-column:1/-1}.rhinst .ri-hero strong{font-size:25px}}
 @media(max-width:600px){.rhinst{gap:14px}.rhinst .ri-counts{gap:7px}.rhinst .ri-count{padding:10px 8px}.rhinst .ri-count strong{font-size:19px}.rhinst .ri-hero-grid,.rhinst .ri-detail-grid{grid-template-columns:minmax(0,1fr);gap:10px}.rhinst .ri-hero.ri-annual,.rhinst .ri-detail-grid>.ri-panel:last-child{grid-column:auto}.rhinst .ri-hero,.rhinst .ri-panel{padding:15px}.rhinst .ri-table-head{padding:13px}.rhinst .ri-table-scroll{padding:0 8px}}
+</style>
+<style id="rhhist-hf3">
+/* Escopo exclusivo do Histórico de Atualizações. */
+.rhhist{display:grid;gap:16px;min-width:0;max-width:100%;color:var(--text);--hh-bg:#1d212d;--hh-border:#39445c;--hh-muted:#b8c8e2}
+.rhhist *{box-sizing:border-box;min-width:0}
+.rhhist h2,.rhhist h3,.rhhist h4,.rhhist p,.rhhist dl,.rhhist dd{margin:0}
+.rhhist .hh-intro{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rhhist .hh-intro h2{font-size:20px;letter-spacing:-.25px;font-weight:750}
+.rhhist .hh-intro p,.rhhist .hh-foot{color:var(--hh-muted);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.rhhist .hh-count{font-size:13px;font-weight:650;color:#d6e4fb}
+.rhhist .hh-list{display:grid;gap:14px;min-width:0}
+.rhhist .hh-card{border:1px solid var(--hh-border);background:var(--hh-bg);border-radius:12px;max-width:100%;min-width:0;overflow:hidden}
+.rhhist .hh-card-head{display:grid;grid-template-columns:minmax(0,1fr) fit-content(40%);gap:14px;padding:18px 20px 14px;align-items:start}
+.rhhist .hh-lote{font-size:12px;font-weight:700;color:#a9bfe8;margin-bottom:6px;line-height:1.4}
+.rhhist .hh-file{font-size:16px;font-weight:700;line-height:1.45;overflow-wrap:anywhere;word-break:normal}
+.rhhist .hh-right{display:grid;justify-items:end;gap:6px;max-width:100%;text-align:right}
+.rhhist .hh-status{padding:6px 10px;font-size:12px;font-weight:750;border-radius:6px;background:#303848;color:#dce6f8;border:1px solid #46516a;line-height:1.4;overflow-wrap:anywhere;white-space:normal}
+.rhhist .hh-status.hh-partial{background:#392f22;border-color:#806437;color:#f1cf90}
+.rhhist .hh-status.hh-published{background:#203831;border-color:#376b59;color:#a5ead2}
+.rhhist .hh-issue{color:#f1cf90;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.rhhist .hh-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;padding:0 20px 17px}
+.rhhist .hh-meta>div{background:#222938;border:1px solid #354156;border-radius:8px;padding:12px 13px}
+.rhhist dt{font-size:11px;font-weight:600;color:var(--hh-muted);line-height:1.4;margin-bottom:6px}
+.rhhist dd{font-size:14px;font-weight:700;line-height:1.45;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.rhhist .hh-detail{border-top:1px solid var(--hh-border)}
+.rhhist .hh-detail>summary{font-size:13px;color:#c8d9f5;font-weight:650;padding:14px 20px;cursor:pointer;line-height:1.5}
+.rhhist .hh-detail>summary:hover{background:#263047}
+.rhhist .hh-detail[open]>summary{border-bottom:1px solid #343c4d}
+.rhhist .hh-detail-body{padding:16px 20px 20px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.rhhist .hh-group{border:1px solid #343c4d;border-radius:9px;padding:14px 16px;background:#202533}
+.rhhist .hh-group h4{font-size:14px;margin-bottom:9px}
+.rhhist .hh-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px 12px;padding:9px 0;border-bottom:1px solid #343c4d;flex-wrap:wrap}
+.rhhist .hh-row:last-child{border-bottom:none;padding-bottom:0}
+.rhhist .hh-row dt{font-size:12px;margin:0}
+.rhhist .hh-row dd{text-align:right;font-size:13px;max-width:100%}
+.rhhist .hh-foot{padding:3px 2px}
+@media(max-width:1000px){.rhhist .hh-meta{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:660px){.rhhist .hh-card-head{grid-template-columns:minmax(0,1fr);padding:15px}.rhhist .hh-right{justify-items:start;text-align:left}.rhhist .hh-meta{padding:0 15px 15px;gap:8px}.rhhist .hh-meta>div{padding:10px}.rhhist .hh-detail-body{grid-template-columns:minmax(0,1fr);padding:12px 15px 15px}.rhhist .hh-detail>summary{padding:12px 15px}.rhhist .hh-file{font-size:14px}}
+@media(max-width:360px){.rhhist .hh-meta{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -45518,56 +45558,72 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
         "anterior inventado.");
     }
 
+    function data(v, hora) {
+      if (!v) { return "—"; }
+      var s = String(v);
+      var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      var d = m ? m[3] + "/" + m[2] + "/" + m[1] : s.slice(0, 10);
+      return d + (hora && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s) ? " · " + s.slice(11, 16) : "");
+    }
+    function campo(rot, val, linha) {
+      return '<div' + (linha ? ' class="hh-row"' : '') + '><dt>' + esc2(rot) +
+        '</dt><dd>' + esc2(val) + '</dd></div>';
+    }
+    function valorPresente(v) {
+      return v !== null && v !== undefined && v !== "" && isFinite(Number(v));
+    }
+
     var linhas = E.historico.slice().sort(function (a, b) {
       return String(b.importado_em || "").localeCompare(
              String(a.importado_em || ""));
     }).map(function (h) {
-      var dif = (h.valor_depois === null || h.valor_antes === null) ? null
-        : n(h.valor_depois) - n(h.valor_antes);
-      return "<tr>" +
-        "<td>" + esc2(h.lote_id === null || h.lote_id === undefined
-          ? "—" : h.lote_id) + "</td>" +
-        "<td>" + esc2(String(h.data_referencia || "").slice(0, 10)) + "</td>" +
-        "<td>" + esc2(String(h.importado_em || "").slice(0, 16)
-          .replace("T", " ")) + "</td>" +
-        "<td>" + esc2(h.origem || "—") + "</td>" +
-        '<td class="num">' + (h.quadro_antes === null ? "—" : h.quadro_antes) +
-          " → " + (h.quadro_depois === null ? "—" : h.quadro_depois) + "</td>" +
-        '<td class="num">' + cont(h.inclusoes) + " / " + cont(h.retiradas) +
-          " / " + cont(h.transferencias) + "</td>" +
-        '<td class="num">' + cont(h.alteracoes_salariais) + " / " +
-          cont(h.alteracoes_beneficios) + "</td>" +
-        '<td class="num">' + brl(h.valor_antes) + "</td>" +
-        '<td class="num">' + brl(h.valor_depois) + "</td>" +
-        '<td class="num">' + (dif === null ? "—" : brl(dif)) + "</td>" +
-        "<td>" + esc2(h.situacao || "—") +
-          (n(h.linhas_com_problema)
-            ? ' <b title="linhas com problema">· ' +
-              h.linhas_com_problema + " com problema</b>" : "") + "</td>" +
-        "<td>" + (h.publicada_em
-          ? esc2(String(h.publicada_em).slice(0, 10)) + " · " +
-            (h.registros_publicados === null ||
-             h.registros_publicados === undefined
-              ? "—" : h.registros_publicados + " reg.")
-          : "<b>não publicado</b>") + "</td>" +
-        "</tr>";
+      var dif = valorPresente(h.valor_depois) && valorPresente(h.valor_antes)
+        ? n(h.valor_depois) - n(h.valor_antes) : null;
+      var status = String(h.situacao || "—");
+      var chave = status.toLowerCase();
+      var classe = chave === "publicado_parcial" ? " hh-partial"
+        : (chave === "publicado" && !n(h.linhas_com_problema) ? " hh-published" : "");
+      var rotulo = chave === "publicado_parcial" ? "Publicado parcialmente"
+        : (chave === "publicado" ? "Publicado" : status);
+      var publicacao = h.publicada_em
+        ? data(h.publicada_em, false) : "Não publicado";
+      var registros = h.publicada_em ? cont(h.registros_publicados) : "—";
+      var lote = h.lote_id === null || h.lote_id === undefined ? "—" : h.lote_id;
+      return '<article class="hh-card"><div class="hh-card-head"><div>' +
+        '<div class="hh-lote">Lote ' + esc2(lote) + '</div>' +
+        '<h3 class="hh-file">' + esc2(h.origem || "Origem não informada") + '</h3></div>' +
+        '<div class="hh-right"><span class="hh-status' + classe + '">' + esc2(rotulo) + '</span>' +
+        (n(h.linhas_com_problema) ? '<span class="hh-issue">' +
+         esc2(cont(h.linhas_com_problema)) + ' linha(s) com problema</span>' : '') + '</div></div>' +
+        '<dl class="hh-meta">' +
+        campo("Data de referência", data(h.data_referencia, false), false) +
+        campo("Importado em", data(h.importado_em, true), false) +
+        campo("Publicação", publicacao, false) +
+        campo("Registros publicados", registros, false) + '</dl>' +
+        '<details class="hh-detail"><summary>Ver movimentações e impacto financeiro</summary>' +
+        '<div class="hh-detail-body"><section class="hh-group"><h4>Movimentações do quadro</h4><dl>' +
+        campo("Quadro anterior", cont(h.quadro_antes), true) +
+        campo("Quadro atualizado", cont(h.quadro_depois), true) +
+        campo("Inclusões", cont(h.inclusoes), true) +
+        campo("Retiradas", cont(h.retiradas), true) +
+        campo("Transferências", cont(h.transferencias), true) +
+        campo("Linhas com problema", cont(h.linhas_com_problema), true) +
+        '</dl></section><section class="hh-group"><h4>Alterações e valores</h4><dl>' +
+        campo("Alterações salariais", cont(h.alteracoes_salariais), true) +
+        campo("Alterações de benefícios", cont(h.alteracoes_beneficios), true) +
+        campo("Valor anterior", valorPresente(h.valor_antes) ? brl(h.valor_antes) : "—", true) +
+        campo("Valor atualizado", valorPresente(h.valor_depois) ? brl(h.valor_depois) : "—", true) +
+        campo("Diferença mensal", dif === null ? "—" : brl(dif), true) +
+        '</dl></section></div></details></article>';
     }).join("");
 
-    return card("Histórico de atualizações do quadro",
-      E.historico.length + " lote(s) registrado(s)",
-      '<div class="card-pad"><table class="tb"><thead><tr>' +
-      "<th>Lote</th><th>Referência</th><th>Importado em</th>" +
-      "<th>Origem</th><th>Quadro</th>" +
-      "<th>Incl. / Ret. / Transf.</th><th>Alt. sal. / ben.</th>" +
-      "<th>Valor anterior</th><th>Valor atualizado</th>" +
-      "<th>Diferença mensal</th>" +
-      "<th>Situação</th><th>Publicação</th>" +
-      "</tr></thead><tbody>" + linhas + "</tbody></table></div>") +
-      '<div class="pl-ctx">Cada linha é um lote efetivamente registrado, ' +
-      'com os campos que o servidor devolve. Onde o servidor não tem o ' +
-      'dado, aparece <b>—</b>: ausência não é zero, e histórico não se ' +
-      'inventa. Lote com linhas marcadas como problema aparece assinalado: ' +
-      'pendência não é importação concluída.</div>';
+    return '<div class="rhhist"><div class="hh-intro"><div>' +
+      '<h2>Histórico de atualizações do quadro</h2>' +
+      '<p>Importações de pessoal de apoio registradas no sistema</p></div>' +
+      '<span class="hh-count">' + E.historico.length +
+      (E.historico.length === 1 ? ' lote registrado' : ' lotes registrados') + '</span></div>' +
+      '<div class="hh-list">' + linhas + '</div>' +
+      '<p class="hh-foot">— = informação não registrada. Não representa zero. Lotes com linhas problemáticas não devem ser interpretados como importações integralmente concluídas.</p></div>';
   }
 
   /* ─── auxiliares de render, no estilo da casa ─── */
