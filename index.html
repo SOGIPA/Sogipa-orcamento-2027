@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- V22.6.12-HF1 | 29/12/2026 | Nova solicitacao: cargo e custo sincronizados com o colaborador selecionado; sem alteracao do motor ou do banco. -->
 <!-- SOGIPA 2027 | V22.6.5 DISSIDIO E REAJUSTES - CUSTOS RH - PROTECAO CONTRA DUPLICIDADE | base 5eee9b1fca7061f673536b50d586711f | subaba no RH com permissao propria pode_dissidio | simulacao nao grava | aprovacao pela RPC, validada no servidor | historico e notificacao a Controladoria -->
 <!-- SOGIPA V43 | 37 eventos cadastrados na estrutura, sem matrizes nem impacto financeiro; base V42 preservada -->
 <!-- SOGIPA V34 | Auditoria visual de Esportes sem gravacao ou substituicao de dados | 12-11-2026 -->
@@ -12024,8 +12025,9 @@ var APP = (function () {
     if (!g) return "";
     var tipo = S.sTipo || SO.tiposVisiveis()[0].id;
     var t = SO.tipoById(tipo);
-    var ccSel = S.sCC || (g.ccs[0] ? g.ccs[0].id : "");
-    var cc = PP.ccById(g, ccSel);
+    var cc = PP.ccById(g, S.sCC) || g.ccs[0] || null;
+    var ccSel = cc ? cc.id : "";
+    var ref = null;
 
     function campo(id, label, tipoIn, v, ph, attr) {
       var dinheiro = tipoIn === "money";
@@ -12061,20 +12063,19 @@ var APP = (function () {
     }
     if (SO.usa(tipo, "colaborador")) {
       var cols = cc ? cc.colaboradores.slice().sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome)); }) : [];
+      ref = cols.find(function (c) { return c.id === S.sColab; }) ||
+        (t.regra !== "reposicao" ? cols[0] : null) || null;
       f += '<div class="field full"><label for="soColab">Colaborador' +
         (t.regra === "reposicao" ? " substituído" : "") + "</label><select id=\"soColab\">" +
         (t.regra === "reposicao" ? '<option value="">— não informado (impacto não conclusivo) —</option>' : "") +
         cols.map(function (c) {
-          return '<option value="' + c.id + '"' + (S.sColab === c.id ? " selected" : "") + ">" +
+          return '<option value="' + esc(c.id) + '"' + (ref && ref.id === c.id ? " selected" : "") + ">" +
             esc(c.nome) + " · " + esc(c.cargo || "") + " · " + A.money(c.salarioBase || 0) + "</option>";
         }).join("") + "</select></div>";
-      var ref = null;
-      if (cc) cc.colaboradores.forEach(function (c) { if (c.id === S.sColab) ref = c; });
-      if (!ref && cols.length && t.regra !== "reposicao") ref = cols[0];
       f += '<div class="field"><label>Salário atual</label><input class="calc" id="soAtual" readonly value="' +
         (ref ? A.money(ref.salarioBase || 0) : "—") + '"></div>';
-      f += '<div class="field"><label>Cargo atual</label><input class="calc" readonly value="' +
-        esc(ref ? (ref.cargo || "não informado") : "—") + '"></div>';
+      f += '<div class="field"><label for="soCargoAtual">Cargo atual</label><input class="calc" id="soCargoAtual" readonly value="' +
+        esc(ref ? (ref.cargo || "não informado") : "—") + '" title="' + esc(ref ? (ref.cargo || "não informado") : "—") + '"></div>';
     }
     if (SO.usa(tipo, "cargo")) f += campo("soCargo", "Cargo", "text", S.sCargo || "");
     if (SO.usa(tipo, "cargoNovo")) f += campo("soCargoNovo", "Novo cargo", "text", "");
@@ -12088,19 +12089,13 @@ var APP = (function () {
        O sistema já sabe cargo e custo do colaborador: não se pede de novo.
        O valor da rescisão vem do RH; o painel não calcula verbas legais. */
     if (SO.usa(tipo, "modalidade")) {
-      var colSel = S.sColab || val("soColab");
-      var refc = null;
-      if (cc) cc.colaboradores.forEach(function (x) { if (x.id === colSel) refc = x; });
-      if (!refc && cc && cc.colaboradores.length) refc = cc.colaboradores[0];
       f += '<div class="field"><label for="soModalidade">Motivo / modalidade do desligamento</label>' +
         '<select id="soModalidade">' + SO.MODALIDADES.map(function (m) {
           return '<option value="' + m.id + '"' + ((S.sModalidade || "empresa") === m.id ? " selected" : "") +
             ">" + esc(m.nome) + "</option>";
         }).join("") + "</select></div>";
-      f += '<div class="field"><label>Cargo atual</label><input class="calc" readonly value="' +
-        esc(refc ? (refc.cargo || "não informado") : "selecione o colaborador") + '"></div>';
-      f += '<div class="field"><label>Custo mensal atual</label><input class="calc" readonly value="' +
-        (refc ? "R$ " + fmt(PP.custoMensal(refc) + PP.somaProvisoes(refc) / PP.mesesOrc()) : "—") +
+      f += '<div class="field"><label for="soCustoAtual">Custo mensal atual</label><input class="calc" id="soCustoAtual" readonly value="' +
+        (ref ? "R$ " + fmt(PP.custoMensal(ref) + PP.somaProvisoes(ref) / PP.mesesOrc()) : "—") +
         '"><small class="dica">remuneração, adicionais, benefícios, encargos e provisão — da matriz</small></div>';
     }
     if (SO.usa(tipo, "rescisao")) {
@@ -12137,7 +12132,7 @@ var APP = (function () {
     f += '<div class="field full"><label for="soObs">Observação</label><input id="soObs" type="text" value="' + esc(S.sObsRascunho || "") + '"></div>';
 
     var body = '<div class="fgrid">' + f + "</div>" +
-      '<div id="soPreview" style="margin-top:20px">' + preview() + "</div>" +
+      '<div id="soPreview" style="margin-top:20px"></div>' +
       '<div style="margin-top:18px;font-size:12px;color:var(--neutro);line-height:1.7;border-top:1px solid var(--border);padding-top:14px">' +
       "O impacto é calculado pelo mesmo motor de pessoal das matrizes: encargos de <b>" + pct(PP.pctEncargos(), 2) +
       "</b>, provisões de 13º e 1/3 de férias, e o mês de início definindo quantos meses pesam no exercício. " +
@@ -12154,6 +12149,20 @@ var APP = (function () {
       '</div></div></div>';
   }
 
+  /* HF1: o DOM recém-montado é a única origem da seleção exibida.
+     Não reutilizar campos do drawer anterior; manter a digitação intacta. */
+  function sincronizarColaborador() {
+    var sel = document.getElementById("soColab");
+    if (!sel) return;
+    var g = PP.gerById(S.sGerAtual);
+    var cc = g ? PP.ccById(g, val("soCC")) : null;
+    var ref = cc && cc.colaboradores.find(function (c) { return c.id === sel.value; });
+    S.sColab = ref ? ref.id : "";
+    var sal = document.getElementById("soAtual"), cargo = document.getElementById("soCargoAtual"), custo = document.getElementById("soCustoAtual");
+    if (sal) sal.value = ref ? A.money(ref.salarioBase || 0) : "—";
+    if (cargo) { cargo.value = ref ? (ref.cargo || "não informado") : "—"; cargo.title = cargo.value; }
+    if (custo) custo.value = ref ? "R$ " + fmt(PP.custoMensal(ref) + PP.somaProvisoes(ref) / PP.mesesOrc()) : "—";
+  }
   /* Prévia recalculada a cada digitação, sem reconstruir o formulário. */
   function coletar(gerenciaId) {
     var tipo = val("soTipo") || S.sTipo || SO.tiposVisiveis()[0].id;
@@ -12549,7 +12558,7 @@ var APP = (function () {
   window.SOLICITACOES_VIEW = {
     render: render, grade: grade, gradeCorpo: gradeCorpo, ordenar: ordenar,
     drawerNova: drawerNova, drawerDetalhe: drawerDetalhe, drawerDecisao: drawerDecisao,
-    preview: preview, coletar: coletar, rc: rc, kpiV: kpiV
+    preview: preview, coletar: coletar, sincronizarColaborador: sincronizarColaborador, rc: rc, kpiV: kpiV
   };
 })();
 
@@ -17722,6 +17731,11 @@ window.SOL_ACOES = function (cmd, render) {
     renderRail(m.id === "admin" || m.id === "pessoal" || (m.id === "visaogeral" && S.aba === "consolidado")
       ? null : (S.eventoId ? null : aba.rail));
     document.getElementById("drawer").innerHTML = drawer();
+    var previaNova = document.getElementById("soPreview");
+    if (previaNova) {
+      window.SOLICITACOES_VIEW.sincronizarColaborador();
+      previaNova.innerHTML = window.SOLICITACOES_VIEW.preview();
+    }
     ajustaTopo();
   }
   window.render = render;
@@ -18130,15 +18144,11 @@ window.SOL_ACOES = function (cmd, render) {
     if (ev.target.id === "soColab" || ev.target.id === "soMes") {
       if (ev.target.id === "soColab") S.sColab = ev.target.value;
       else S.sMes = parseInt(ev.target.value, 10) || 1;
+      if (ev.target.id === "soColab") window.SOLICITACOES_VIEW.sincronizarColaborador();
       var b2 = document.getElementById("soPreview");
       if (b2) b2.innerHTML = window.SOLICITACOES_VIEW.preview();
       var mm2 = document.getElementById("soMeses");
       if (mm2) mm2.value = window.PESSOAL.mesesOrc() - (S.sMes || 1) + 1;
-      var at = document.getElementById("soAtual");
-      if (at && ev.target.id === "soColab") {
-        var refc = window.SOLICITACOES.colaboradorRef({ gerenciaId: S.sGerAtual, colaboradorId: S.sColab });
-        at.value = refc ? "R$ " + A.fmt(refc.c.salarioBase || 0) : "—";
-      }
       return;
     }
     if (ev.target.id === "sStatus" || ev.target.id === "sOrd") {
