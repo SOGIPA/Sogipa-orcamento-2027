@@ -31502,7 +31502,14 @@ window.GG_PA_2027={atualizar:function(){ultimo=0;ler(true);},diagnostico:functio
 </script>
 
 <script type="module" id="auth-sdk">
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+/* V22.6.13 · VERSAO FIXADA. Antes: "@supabase/supabase-js@2/+esm".
+   "@2" e FAIXA, nao versao: o navegador executava o que o CDN entregasse
+   naquele instante. Caminho com versao exata e imutavel no jsDelivr, de
+   modo que o mesmo bytes chega sempre. As cinco subdependencias
+   (auth-js, postgrest-js, functions-js, storage-js, realtime-js) sao
+   fixadas pelo proprio pacote em 2.121.0, entao o fecho e deterministico.
+   O INDEX segue sendo um arquivo so. */
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm";
 try {
   /* Um único cliente no painel inteiro. */
   window.SB = createClient(window.AUTH.CONFIG.url, window.AUTH.CONFIG.publishableKey, {
@@ -45033,8 +45040,16 @@ var timer;new MutationObserver(function(){clearTimeout(timer);timer=setTimeout(i
     return ehNumero(Number(v)) ? String(Number(v)) : "—";
   }
   function esc2(s) {
+    /* V22.6.13 · passa a escapar aspas. Antes escapava so & < > — e os
+       20 usos desta funcao estao todos em contexto de TEXTO, entre tags,
+       de modo que nao havia furo. Mas uma funcao chamada "escape" que
+       nao escapa aspas e um convite: basta uma edicao futura poe-la num
+       atributo para abrir a injecao, e nada no codigo avisaria.
+       Em contexto de texto o resultado nao muda, porque aspa nao fecha
+       elemento. A saida so difere onde antes seria insegura. */
     return String(s === null || s === undefined ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   /* Soma o que o SERVIDOR devolve, e nada além.
